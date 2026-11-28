@@ -1,0 +1,17 @@
+name: Idee oder Wunsch
+description: Eine neue Funktion, Schaltung oder Darstellung vorschlagen.
+title: "[Idee] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idee
+    attributes:
+      label: Was wünschst du dir?
+      placeholder: z. B. Blindleistungskompensation berechnen, Ortskurve zeichnen, englische Oberfläche
+    validations:
+      required: true
+  - type: textarea
+    id: wozu
+    attributes:
+      label: Wofür brauchst du das?
+      description: Zum Beispiel eine Aufgabe aus Vorlesung, Übung oder Labor. Ein Beispiel mit Zahlen hilft beim Umsetzen.

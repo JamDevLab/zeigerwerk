@@ -1,0 +1,39 @@
+name: Fehler in der Bedienung oder Anzeige
+description: Etwas funktioniert nicht, sieht falsch aus oder der Export ist kaputt.
+title: "[Fehler] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet und was ist stattdessen passiert? Ein Screenshot hilft sehr.
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. Beispiel „Drehstrom (Stern)“ laden
+        2. U_1 auf die Spitze von U_2 ziehen
+        3. ...
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options: [Chrome, Edge, Firefox, Safari, anderer]
+    validations:
+      required: true
+  - type: dropdown
+    id: geraet
+    attributes:
+      label: Gerät
+      options: [PC / Laptop, Tablet, Smartphone]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: z. B. 1.0.0

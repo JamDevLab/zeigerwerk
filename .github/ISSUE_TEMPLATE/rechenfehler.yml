@@ -1,0 +1,45 @@
+name: Falscher Wert oder falsche Konstruktion
+description: Ein berechneter Wert, Winkel oder Zeiger stimmt nicht.
+title: "[Rechenfehler] "
+labels: ["rechenfehler"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Melden! Am schnellsten lässt sich ein Rechenfehler finden, wenn das Diagramm nachgebaut werden kann.
+        Speichere es dazu über **💾 Speichern** und ziehe die `.json`-Datei unten in das Feld „Gespeichertes Diagramm“.
+  - type: input
+    id: groesse
+    attributes:
+      label: Welche Größe ist falsch?
+      placeholder: z. B. I_N, U_12, ΔU, cos φ, Blindleistung Q
+    validations:
+      required: true
+  - type: textarea
+    id: werte
+    attributes:
+      label: Angezeigter und erwarteter Wert
+      description: Was zeigt Zeigerwerk an, und was sollte herauskommen?
+      placeholder: |
+        Angezeigt: I_N = 3,2 A ∠ 45°
+        Erwartet:  I_N = 4,1 A ∠ 60°
+    validations:
+      required: true
+  - type: textarea
+    id: rechnung
+    attributes:
+      label: Woher kommt der erwartete Wert?
+      description: Eigene Rechnung, Lehrbuch (mit Seite), Musterlösung oder Simulation. Bitte auch die verwendete Konvention nennen, z. B. Zählpfeilsystem oder Bezugszeiger.
+    validations:
+      required: true
+  - type: textarea
+    id: datei
+    attributes:
+      label: Gespeichertes Diagramm
+      description: Die `.json`-Datei hier hineinziehen oder die Eingaben (Zeiger, Schaltung, Optionen) aufschreiben.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht auf der Release-Seite, von der du die Datei geladen hast.
+      placeholder: z. B. 1.0.0
