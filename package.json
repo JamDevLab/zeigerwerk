@@ -1,0 +1,11 @@
+{
+  "name": "zeigerwerk",
+  "version": "1.0.0",
+  "description": "Phasor diagram analyzer for AC and three-phase systems, single HTML file",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "social": "node tools/make-social.mjs"
+  }
+}

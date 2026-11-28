@@ -1,0 +1,2532 @@
+<!doctype html>
+<!--
+  Zeigerwerk – phasor diagrams for AC and three-phase circuits
+  Copyright (C) 2026 JamDevLab
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Source code: https://github.com/JamDevLab/zeigerwerk
+
+  This program is free software: you can redistribute it and/or modify it under the terms of the
+  GNU Affero General Public License as published by the Free Software Foundation, either version 3
+  of the License, or (at your option) any later version.
+  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
+  the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General
+  Public License for more details: https://www.gnu.org/licenses/agpl-3.0.html
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeigerwerk</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --text: #1d2330; --muted: #636b7a;
+    --border: #d6d9e0; --accent: #1f5fbf; --bad: #c62828; --soft: #f1f3f7;
+    --u: #1e66d0; --i: #d32f2f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181d; --panel: #21242b; --text: #e6e8ec; --muted: #9aa1ad;
+      --border: #3a3f49; --accent: #4f8be8; --bad: #ff6b6b; --soft: #2a2e36;
+      --u: #5a9cff; --i: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  /* Top bar: title, file and undo buttons, example list */
+  .topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 20px;
+    background: var(--panel); border-bottom: 1px solid var(--border); }
+  h1 { font-size: 1.15rem; margin: 0; white-space: nowrap; }
+  .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .tools .sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+  .tools select { padding: 3px 8px; font-size: .85rem; }
+  .status { font-size: .8rem; color: var(--muted); margin-left: auto; }
+  .status.err { color: var(--bad); }
+  .repo { font-size: .8rem; color: var(--muted); text-decoration: none; white-space: nowrap;
+    border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; }
+  .repo:hover { color: var(--accent); border-color: var(--accent); }
+  /* Tabs in the left column */
+  .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; background: var(--soft);
+    border: 1px solid var(--border); border-radius: 10px; }
+  .tabs button { flex: 1; border: none; background: none; border-radius: 7px; padding: 7px 10px; font-weight: 600; color: var(--muted); }
+  .tabs button[aria-selected=true] { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+  /* Sections inside the diagram panel */
+  .sub { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .sub h2 { font-size: 1rem; margin: 0 0 8px; }
+  /* Dropdown menu from <details>: the summary is the button, the list opens below it */
+  .menu { position: relative; display: inline-block; }
+  .menu > summary { list-style: none; cursor: pointer; font: inherit; padding: 6px 14px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel); user-select: none; }
+  .menu > summary::-webkit-details-marker { display: none; }
+  .menu > summary.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .menu-list { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 20; min-width: 15em;
+    display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+  .menu-list button { border: none; text-align: left; background: none; padding: 7px 10px; }
+  .menu-list button:hover, .menu-list button:focus-visible { background: var(--soft); }
+  /* Help */
+  .help-btn { border-radius: 50%; width: 32px; height: 32px; padding: 0; font-weight: 700; }
+  .help { font-size: .85rem; color: var(--muted); background: var(--soft); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
+  .help p { margin: 0 0 4px; }
+  .help ul { margin: 0; padding-left: 1.2em; }
+  /* Two independent scroll areas: the page itself stays still, the input column and the diagram column
+     scroll on their own. body is a flex column (top bar + main), main takes the rest of the window height.
+     min-height: 0 is needed, otherwise grid and flex children grow with their content instead of scrolling. */
+  body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 430px) 1fr;
+    grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
+  main > section { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  main > section:first-child { padding-right: 4px; }
+  .tabs { position: sticky; top: 0; z-index: 3; }
+  /* Narrow screens (tablet portrait): diagram on top, inputs below, each scrolls on its own */
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 46fr) minmax(0, 54fr); gap: 10px; padding: 10px 12px; }
+    .diagram { order: -1; }
+  }
+  /* Very small screens (phone landscape): two scroll areas would be too cramped, the page scrolls normally */
+  @media (max-height: 560px) {
+    body { height: auto; overflow: visible; display: block; }
+    main { display: block; }
+    main > section { overflow: visible; }
+    .diagram { margin-top: 12px; }
+  }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+  .panel h2 { font-size: 1rem; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  input[type=text], select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: inherit; font: inherit; min-width: 0; }
+  input[type=text] { width: 100%; }
+  input.bad { border-color: var(--bad); outline-color: var(--bad); }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.small { padding: 3px 10px; font-size: .85rem; }
+  button.toggle[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* One card per phasor */
+  .ph { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 8px; background: var(--soft); }
+  .ph-head { display: flex; gap: 6px; align-items: center; }
+  .ph-head select.name-sel, .ph-head select.src { flex: 0 1 auto; }
+  .ph-head .name-free { flex: 1 1 80px; }
+  .ph-head .spacer { flex: 1; }
+  .ph-head .fmt { white-space: nowrap; flex: none; }
+  .ph-head .lbl { font-size: .9rem; color: var(--muted); }
+  .ph-val { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .ph-val .field { display: flex; flex-direction: column; font-size: .75rem; color: var(--muted); gap: 2px; }
+  .ph-val .num { display: flex; gap: 4px; }
+  .ph-val .pm { padding: 4px 8px; }
+  .ph-val .wide { grid-column: 1 / -1; }
+  .computed { font-size: .9rem; font-variant-numeric: tabular-nums; }
+  .computed.err { color: var(--bad); }
+  .ph-flags { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: .85rem; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .swatch.U { background: var(--u); }
+  .swatch.I { background: var(--i); }
+  .del { padding: 4px 9px; color: var(--muted); }
+  .empty { color: var(--muted); font-size: .9rem; margin: 4px 0 8px; }
+
+  .opts label { display: block; margin: 5px 0; }
+  .opts .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .opts .row input[type=text] { width: 6.5em; }
+  .opts h3 { font-size: .85rem; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+
+  .results { font-variant-numeric: tabular-nums; line-height: 1.65; font-size: .95rem; }
+  .results .kv { display: grid; grid-template-columns: 4.2em 1fr; }
+  .results .k { color: var(--muted); }
+  .results .note { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+  .results .warn { color: var(--bad); font-size: .85rem; margin-top: 6px; }
+  .results h3 { font-size: .85rem; color: var(--muted); margin: 10px 0 2px; }
+
+  .diagram { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  /* The diagram fills the width, but at most --max-h high. --ar (width/height of the image) is set by the script,
+     so the width shrinks together with the height and no empty bars appear left and right of the image. */
+  #svgHost { --max-h: 70vh; }
+  @media (max-width: 900px) { #svgHost { --max-h: 30vh; } }   /* after the rule above, so it wins */
+  #svgHost svg { width: min(100%, calc(var(--max-h) * var(--ar, 1.5))); height: auto; display: block; margin: 0 auto; border-radius: 6px; }
+  /* Checkerboard only in the preview, so a transparent background is visible. Not exported. */
+  #svgHost svg { background: repeating-conic-gradient(#e9e9e9 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+  .actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+  /* Folded card: only the head and a one-line value summary */
+  .fold { padding: 2px 6px; border: none; background: none; color: var(--muted); flex: none; }
+  .ph-sum { display: none; font-size: .85rem; color: var(--muted); margin: 4px 0 0 22px; font-variant-numeric: tabular-nums; }
+  .ph.collapsed .ph-val, .ph.collapsed .ph-flags, .ph.collapsed .fmt { display: none; }
+  .ph.collapsed .ph-sum { display: block; }
+  /* Option groups as native <details>: click the summary to open or close, no JavaScript needed */
+  .opts details { border-top: 1px solid var(--border); padding: 4px 0; }
+  .opts summary { cursor: pointer; font-size: .85rem; color: var(--muted); font-weight: 600; padding: 6px 0; }
+  .circ .grid3 { display: grid; grid-template-columns: 4.5em 1fr 1fr 1fr; gap: 6px; align-items: center; margin-top: 6px; }
+  .circ .grid3 .h { font-size: .75rem; color: var(--muted); }
+  .circ .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .circ .row input[type=text] { width: 6em; }
+  .circ .computed { display: block; margin-top: 6px; white-space: pre-line; }
+  .disclaimer { color: var(--muted); font-size: .75rem; margin-top: 10px; }
+  .disclaimer a { color: inherit; }
+  .circ .note { font-size: .8rem; color: var(--muted); margin-top: 6px; }
+  #timeHost svg { width: 100%; height: auto; display: block; max-width: 1000px; margin: 0 auto; }
+  .grip { cursor: grab; touch-action: none; border: none; background: none; color: var(--muted); padding: 2px 3px; flex: none; font-size: 1.05rem; }
+  .grip:active { cursor: grabbing; }
+  .ph.dragging { box-shadow: 0 6px 16px rgba(0, 0, 0, .2); border-color: var(--accent); position: relative; z-index: 2; }
+  .ph.selected { outline: 2px solid #f59e0b; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1 title="Spannungs- und Stromzeiger eingeben, addieren, Drehstromgrößen berechnen und das Diagramm für Berichte exportieren.">⚡ Zeigerwerk</h1>
+  <div class="tools">
+    <button class="small" id="saveFile" type="button" title="Als Datei speichern (.json)">💾 Speichern</button>
+    <button class="small" id="openFile" type="button" title="Gespeicherte Datei öffnen">📂 Öffnen</button>
+    <button class="small" id="newDoc" type="button" title="Alle Zeiger entfernen (rückgängig machbar)">Neu</button>
+    <span class="sep"></span>
+    <button class="small" id="undo" type="button" title="Rückgängig (Strg+Z)" disabled>↶</button>
+    <button class="small" id="redo" type="button" title="Wiederholen (Strg+Y)" disabled>↷</button>
+    <span class="sep"></span>
+    <select id="exampleSel" title="Beispiel laden">
+      <option value="">Beispiel laden …</option>
+      <option value="series">RL-Reihenschaltung</option>
+      <option value="three">Drehstrom (Stern)</option>
+      <option value="delta">Drehstrom (Dreieck)</option>
+      <option value="line">Spannungsfall (Leitung)</option>
+    </select>
+    <input type="file" id="fileInput" accept=".json,application/json" hidden>
+  </div>
+  <span class="status" id="saveStatus"></span>
+  <a class="repo" href="https://github.com/JamDevLab/zeigerwerk" target="_blank" rel="noopener"
+    title="Quellcode, neueste Version und Fehler melden">GitHub ↗</a>
+</header>
+
+<main>
+  <section>
+    <!-- Tabs: only the panel of the selected tab is shown, the others get the hidden attribute -->
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="zeiger" aria-selected="true">Zeiger</button>
+      <button type="button" role="tab" data-tab="schaltung" aria-selected="false">Schaltung</button>
+      <button type="button" role="tab" data-tab="darstellung" aria-selected="false">Darstellung</button>
+    </nav>
+
+    <div class="tabpanel" data-panel="zeiger">
+      <div class="panel">
+        <h2>Spannungen <span><button class="small foldall" data-kind="U" type="button" title="Alle ein-/ausklappen">⇕</button>
+          <button class="small add" data-kind="U">➕ Zeiger hinzufügen</button></span></h2>
+        <div id="list-U"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Ströme <span><button class="small foldall" data-kind="I" type="button" title="Alle ein-/ausklappen">⇕</button>
+          <button class="small add" data-kind="I">➕ Zeiger hinzufügen</button></span></h2>
+        <div id="list-I"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Hilfskonstruktionen
+          <span>
+            <button class="small" data-aux="angle" type="button">➕ Winkel</button>
+            <button class="small" data-aux="comp" type="button">➕ ΔU / δU</button>
+          </span>
+        </h2>
+        <div id="list-aux"></div>
+      </div>
+    </div>
+
+    <div class="tabpanel" data-panel="schaltung" hidden>
+      <div class="panel" id="circuitPanel">
+        <h2>Schaltung aus Bauteilen</h2>
+        <div id="circuitHost"></div>
+      </div>
+    </div>
+
+    <div class="tabpanel" data-panel="darstellung" hidden>
+      <div class="panel opts" id="opts">
+        <h2>Darstellung</h2>
+        <label><input type="checkbox" id="addition" checked> Zeiger-Addition (Spitze an Fuß, mit U<sub>ges</sub> und I<sub>ges</sub>)</label>
+        <label><input type="checkbox" id="showParts" checked> Einzelzeiger anzeigen</label>
+        <div class="row">Zeitverlauf u(t), i(t):
+          <select id="timePlot">
+            <option value="auto" selected>automatisch (Summen bzw. eingegebene Zeiger)</option>
+            <option value="tot">nur U<sub>ges</sub>, I<sub>ges</sub></option>
+            <option value="parts">alle Zeiger</option>
+            <option value="none">aus</option>
+          </select>
+        </div>
+        <label><input type="checkbox" id="showPhi" checked> Phasenwinkel φ zwischen U<sub>ges</sub> und I<sub>ges</sub></label>
+
+        <details open><summary>Maßstab</summary>
+        <div class="row">U: <input type="text" id="scaleU" inputmode="decimal" placeholder="auto"> V/cm</div>
+        <div class="row">I: <input type="text" id="scaleI" inputmode="decimal" placeholder="auto"> A/cm</div>
+        <label><input type="checkbox" id="showLegend" checked> Maßstabslegende im Bild (verschiebbar)</label>
+
+        </details>
+        <details open><summary>Achsen und Gitter</summary>
+        <div class="row">Achsen:
+          <select id="axes">
+            <option value="star" selected>3-Achsen-Stern L1, L2, L3</option>
+            <option value="cart">Achsenkreuz Re/Im</option>
+            <option value="none">keine (Bild auf die Zeiger zuschneiden)</option>
+          </select>
+        </div>
+        <label><input type="checkbox" id="showScale"> Skala an den Achsen (nur Re/Im)</label>
+        <div class="row">Gitter:
+          <select id="grid">
+            <option value="none">aus</option>
+            <option value="cart" selected>kartesisch (1 cm)</option>
+            <option value="polar">Polarkoordinaten</option>
+          </select>
+        </div>
+
+        </details>
+        <details><summary>Aussehen und Export</summary>
+        <div class="row">Oben liegen:
+          <select id="top">
+            <option value="U">Spannungen</option>
+            <option value="I">Ströme</option>
+          </select>
+        </div>
+        <div class="row">Theme:
+          <select id="theme">
+            <option value="light">Klassisch Hell</option>
+            <option value="dark">Dunkles Labor</option>
+            <option value="scope">Oszilloskop Grün</option>
+            <option value="blueprint">Technische Blaupause</option>
+          </select>
+        </div>
+        <div class="row">Hintergrund:
+          <select id="bgMode">
+            <option value="theme">Theme-Farbe</option>
+            <option value="white">Weiß</option>
+            <option value="none">Transparent</option>
+          </select>
+        </div>
+        <label><input type="checkbox" id="showFooter" checked>Ergebnisse unter dem Diagramm</label>
+        <label><input type="checkbox" id="report"> Berichtsstil (Serifenschrift, kursive Formelzeichen, komplexe Größen unterstrichen)</label>
+        <label><input type="checkbox" id="bw"> Schwarz-Weiß (Ströme gestrichelt, nur mit „Klassisch Hell“)</label>
+        <div class="row">
+          <button class="small" id="resetLabels" type="button">Beschriftungen und Legende zurücksetzen</button>
+          <button class="small" id="resetPositions" type="button">Zeigerpositionen zurücksetzen</button>
+        </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="diagram">
+    <div class="actions" style="margin: 0 0 10px">
+      <button class="toggle" id="toggleU" aria-pressed="true" type="button">Spannungen U</button>
+      <button class="toggle" id="toggleI" aria-pressed="true" type="button">Ströme I</button>
+      <button class="toggle" id="selMode" aria-pressed="false" type="button" title="Antippen wählt Zeiger aus (am PC geht auch Shift- oder Strg-Klick)">Mehrfachauswahl</button>
+      <button id="clearSel" type="button" hidden>Auswahl aufheben</button>
+      <button class="help-btn" id="helpBtn" type="button" aria-expanded="false" title="Bedienhilfe">?</button>
+    </div>
+    <div class="help" id="help" hidden>
+      <p>Spannungs- und Stromzeiger eingeben (Reiter „Zeiger“) oder aus Bauteilen berechnen lassen (Reiter „Schaltung“).</p>
+      <ul>
+        <li>Zeiger, Beschriftungen und Maßstabslegende lassen sich mit Maus oder Finger verschieben.</li>
+        <li>Ein Zeiger rastet am Ursprung und an der Spitze anderer Zeiger ein und hängt dann daran.</li>
+        <li>Mit Shift/Strg-Klick oder „Mehrfachauswahl“ markierte Zeiger werden gemeinsam verschoben. Esc hebt die Auswahl auf.</li>
+        <li>Strg+Z / Strg+Y: rückgängig / wiederholen. Jede Änderung wird automatisch im Browser gespeichert.</li>
+      </ul>
+    </div>
+    <div id="svgHost"></div>
+    <div class="actions">
+      <details class="menu">
+        <summary class="primary">Exportieren ▾</summary>
+        <div class="menu-list">
+          <button id="savePng" type="button">PNG-Bild (maßstabsgetreu)</button>
+          <button id="saveSvg" type="button">SVG-Grafik</button>
+          <button id="saveTex" type="button">LaTeX (TikZ)</button>
+        </div>
+      </details>
+    </div>
+
+    <div class="sub">
+      <h2>Ergebnis</h2>
+      <div class="results" id="results"></div>
+      <p class="disclaimer">Ohne Gewähr: Berechnung und Darstellung können Fehler enthalten.
+        Für Prüfungen, Abgaben und echte Anlagen bitte selbst nachrechnen.<br>
+        Zeigerwerk © 2026 JamDevLab · freie Software unter der
+        <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> ·
+        <a href="https://github.com/JamDevLab/zeigerwerk" target="_blank" rel="noopener">Quellcode</a></p>
+    </div>
+
+    <div id="timeWrap" class="sub">
+      <h2>Zeitverlauf</h2>
+      <div id="timeHost"></div>
+      <div class="actions">
+        <details class="menu">
+          <summary>Exportieren ▾</summary>
+          <div class="menu-list">
+            <button id="saveTimePng" type="button">PNG-Bild</button>
+            <button id="saveTimeSvg" type="button">SVG-Grafik</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Pure logic, no DOM access. Extracted and tested by test/phasor.test.mjs. -->
+<script id="core">
+const Phasor = (() => {
+  const EPS = 1e-9;
+  const rad = d => d * Math.PI / 180;
+  const deg = r => r * 180 / Math.PI;
+  const zero = { re: 0, im: 0 };
+
+  // ---------- complex numbers ----------
+  const fromPolar = (mag, angleDeg) => ({ re: mag * Math.cos(rad(angleDeg)), im: mag * Math.sin(rad(angleDeg)) });
+  const add = (a, b) => ({ re: a.re + b.re, im: a.im + b.im });
+  const sub = (a, b) => ({ re: a.re - b.re, im: a.im - b.im });
+  const scale = (a, s) => ({ re: a.re * s, im: a.im * s });
+  const mul = (a, b) => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re });
+  const conj = a => ({ re: a.re, im: -a.im });
+  const div = (a, b) => {
+    const d = b.re * b.re + b.im * b.im;
+    return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+  };
+  const sum = list => list.reduce(add, zero);
+  const mag = z => Math.hypot(z.re, z.im);
+  // Angle in degrees; a (numerically) zero phasor gets 0° instead of a random ±180°.
+  const arg = z => (mag(z) < EPS ? 0 : deg(Math.atan2(z.im, z.re)));
+
+  // Normalize to (-180°, 180°].
+  function normAngle(a) {
+    const n = ((a + 180) % 360 + 360) % 360 - 180;
+    return n === -180 ? 180 : n;
+  }
+
+  // ---------- numbers and text ----------
+
+  // Accepts German decimal comma ("2,5"). Returns NaN for empty or invalid input.
+  function parseNum(s) {
+    const t = String(s).trim().replace(',', '.');
+    return t === '' ? NaN : Number(t);
+  }
+
+  // Number as an input string with decimal comma, max. 4 decimals.
+  function numStr(x) {
+    let r = Math.round(x * 1e4) / 1e4;
+    if (Object.is(r, -0)) r = 0;
+    return String(r).replace('.', ',');
+  }
+
+  // Round a grid step up to 1, 2, 2.5 or 5 times a power of ten.
+  function niceStep(x) {
+    if (!(x > 0)) return 1;
+    const e = Math.pow(10, Math.floor(Math.log10(x)));
+    const f = x / e;
+    const n = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    return Number((n * e).toPrecision(12));
+  }
+
+  function fmt(x, digits = 3) {
+    if (!Number.isFinite(x)) return '–';
+    const p = Math.pow(10, digits);
+    let r = Math.round(x * p) / p;
+    if (Object.is(r, -0)) r = 0;
+    return r.toLocaleString('de-DE', { maximumFractionDigits: digits });
+  }
+
+  // "a + jb" with a proper minus sign.
+  function fmtRect(z, digits = 3) {
+    const im = Math.round(z.im * Math.pow(10, digits)) / Math.pow(10, digits);
+    return `${fmt(z.re, digits)} ${im < 0 ? '−' : '+'} j${fmt(Math.abs(z.im), digits)}`;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // Phasor names: "U_12" -> main "U", subscript "12". Without "_" the first character is the main symbol.
+  function splitName(name) {
+    const n = String(name).trim();
+    const i = n.indexOf('_');
+    if (i > 0) return { main: n.slice(0, i), sub: n.slice(i + 1) };
+    const chars = [...n];
+    return { main: chars[0] || '', sub: chars.slice(1).join('') };
+  }
+  // Lookup key: "U_12", "U12" and "U 12" are the same phasor.
+  const canon = name => String(name).replace(/[_\s]/g, '');
+  // Plain-text display, digits as Unicode subscripts: "U_12" -> "U₁₂".
+  function pretty(name) {
+    return String(name).replace(/_(\d+)$/, (m, d) => [...d].map(ch => '₀₁₂₃₄₅₆₇₈₉'[ch]).join(''));
+  }
+
+  // ---------- phasor records ----------
+  // { id, kind: 'U'|'I', name, format: 'polar'|'rect', mag, angle, re, im,
+  //   auto, isCopy, copyOf, start, inSum }   (input fields are strings)
+
+  function toComplex(p) {
+    if (p.format === 'rect') {
+      const re = String(p.re).trim(), im = String(p.im).trim();
+      if (re === '' && im === '') return null;
+      const a = re === '' ? 0 : parseNum(re), b = im === '' ? 0 : parseNum(im);
+      return Number.isFinite(a) && Number.isFinite(b) ? { re: a, im: b } : null;
+    }
+    const m = parseNum(p.mag), ang = String(p.angle).trim() === '' ? 0 : parseNum(p.angle);
+    return Number.isFinite(m) && Number.isFinite(ang) ? fromPolar(m, ang) : null;
+  }
+
+  // Switch input format and convert the value, so the phasor does not change.
+  function convertFormat(p, to) {
+    const z = toComplex(p);
+    const out = { format: to, mag: p.mag, angle: p.angle, re: p.re, im: p.im };
+    if (z && to === 'rect') { out.re = numStr(z.re); out.im = numStr(z.im); }
+    if (z && to === 'polar') { out.mag = numStr(mag(z)); out.angle = numStr(arg(z)); }
+    return out;
+  }
+
+  // ---------- three-phase relations ----------
+  const LINES = { U12: ['U1', 'U2'], U23: ['U2', 'U3'], U31: ['U3', 'U1'] };
+  const DELTA_CURRENTS = ['I12', 'I23', 'I31'];
+  // Derivation rules: target = (a − b) · factor.
+  // Factor 1/3 rules invert a difference. They need *entered* sources and assume the star point is the
+  // centroid of the voltage triangle, or no circulating current in the delta. Factor 1 rules may use computed sources.
+  const RULES = {
+    // voltages (star): U12 = U1 − U2, and back U1 = (U12 − U31) / 3
+    U12: ['U1', 'U2', 1], U23: ['U2', 'U3', 1], U31: ['U3', 'U1', 1],
+    U1: ['U12', 'U31', 1 / 3], U2: ['U23', 'U12', 1 / 3], U3: ['U31', 'U23', 1 / 3],
+    // currents (delta): I1 = I12 − I31, and back I12 = (I1 − I2) / 3
+    I1: ['I12', 'I31', 1], I2: ['I23', 'I12', 1], I3: ['I31', 'I23', 1],
+    I12: ['I1', 'I2', 1 / 3], I23: ['I2', 'I3', 1 / 3], I31: ['I3', 'I1', 1 / 3],
+  };
+  // Where a difference is drawn so the triangle closes: U12 starts at the tip of U2, I1 at the tip of I31.
+  const ANCHOR = { U12: 'U2', U23: 'U3', U31: 'U1', I1: 'I31', I2: 'I12', I3: 'I23' };
+  const nm = n => pretty(n.replace(/(\d+)/, '_$1'));   // 'U12' -> 'U₁₂'
+
+  const isLine = p => p.kind === 'U' && canon(p.name) in LINES;
+  const isDeltaCurrent = p => p.kind === 'I' && DELTA_CURRENTS.includes(canon(p.name));
+  const isNeutralCurrent = p => p.kind === 'I' && canon(p.name) === 'IN';   // I_N = I1 + I2 + I3
+  const canAuto = p => !p.isCopy && (isNeutralCurrent(p) || (canon(p.name) in RULES && canon(p.name)[0] === p.kind));
+  // Names that are usually derived: line voltages, delta strand currents and the neutral current
+  const autoByDefault = p => isLine(p) || isDeltaCurrent(p) || isNeutralCurrent(p);
+  const defaultInSum = p => !(p.isCopy || autoByDefault(p) || /ges$/i.test(canon(p.name)));
+
+  // Compute the value of every phasor. Returns
+  //   vals: Map id -> { z, status: 'ok'|'invalid'|'unresolvable', msg }
+  //   byName: first non-copy voltage per canonical name (used for U1..U31 lookups)
+  //   warnings: strings
+  function resolve(list) {
+    const vals = new Map(), warnings = [], byName = {};
+    const byId = new Map(list.map(p => [p.id, p]));
+    // Names start with U or I, so voltages and currents never collide here.
+    for (const p of list) {
+      if (!p.isCopy && !(canon(p.name) in byName)) byName[canon(p.name)] = p;
+    }
+    const isAuto = p => canAuto(p) && p.auto;
+
+    // 1. manual values
+    for (const p of list) {
+      if (p.isCopy || isAuto(p)) continue;
+      const z = toComplex(p);
+      vals.set(p.id, z ? { z, status: 'ok' } : { z: null, status: 'invalid', msg: 'ungültige Eingabe' });
+    }
+    // value of a named voltage, only if it is already known
+    const get = n => {
+      const p = byName[n], v = p && vals.get(p.id);
+      return v && v.status === 'ok' ? v.z : null;
+    };
+    const manual = n => byName[n] && !isAuto(byName[n]) ? get(n) : null;
+
+    // 2. inverted differences (factor 1/3) from entered values, e.g. U1 = (U12 − U31) / 3, I12 = (I1 − I2) / 3
+    // 3. differences (factor 1), may use results of step 2, e.g. U12 = U1 − U2, I1 = I12 − I31
+    for (const third of [true, false]) {
+      for (const p of list) {
+        const r = isAuto(p) && RULES[canon(p.name)];
+        if (!r || (r[2] !== 1) !== third) continue;
+        const [a, b, k] = r;
+        const za = third ? manual(a) : get(a), zb = third ? manual(b) : get(b);
+        vals.set(p.id, za && zb
+          ? { z: scale(sub(za, zb), k), status: 'ok' }
+          : { z: null, status: 'unresolvable', msg: `braucht ${nm(a)} und ${nm(b)}${third ? ' als eingegebene Werte' : ''}` });
+      }
+    }
+    // 3b. neutral current from the three line currents
+    for (const p of list) {
+      if (!isAuto(p) || !isNeutralCurrent(p)) continue;
+      const zs = ['I1', 'I2', 'I3'].map(get);
+      vals.set(p.id, zs.every(Boolean)
+        ? { z: sum(zs), status: 'ok' }
+        : { z: null, status: 'unresolvable', msg: 'braucht I₁, I₂ und I₃' });
+    }
+    // 4. copies take the live value of their source
+    for (const p of list) {
+      if (!p.isCopy) continue;
+      const src = byId.get(p.copyOf), v = src && !src.isCopy && vals.get(src.id);
+      vals.set(p.id, v && v.status === 'ok' ? { z: v.z, status: 'ok' } : { z: null, status: 'unresolvable', msg: 'Quelle fehlt oder ist ungültig' });
+    }
+    // 5. the line voltages must form a closed triangle
+    const tri = ['U12', 'U23', 'U31'].map(get);
+    if (tri.every(Boolean)) {
+      const s = mag(sum(tri)), m = Math.max(...tri.map(mag));
+      if (s > 1e-6 + 0.005 * m) {
+        warnings.push(`U₁₂ + U₂₃ + U₃₁ ≠ 0 (Rest ${fmt(s)} V): Das Spannungsdreieck ist nicht geschlossen, die Eingaben passen nicht zusammen.`);
+      }
+    }
+    // 6. in a delta the line currents must add up to zero (there is no neutral conductor)
+    const lineI = ['I1', 'I2', 'I3'].map(get);
+    if (DELTA_CURRENTS.some(n => byName[n]) && lineI.every(Boolean)) {
+      const s = mag(sum(lineI)), m = Math.max(...lineI.map(mag));
+      if (s > 1e-6 + 0.005 * m) {
+        warnings.push(`I₁ + I₂ + I₃ ≠ 0 (Rest ${fmt(s)} A): Im Dreieck gibt es keinen Neutralleiter, die Leiterströme müssen sich aufheben. Die Strangströme gelten nur für den Anteil ohne Kreisstrom.`);
+      }
+    }
+    return { vals, byName, warnings };
+  }
+
+  // Start point (in V or A) of every valid phasor.
+  // Addition on: phasors marked "in Summe" are chained head to tail per kind.
+  // Others: line voltages start at the tip of their reference strand, copies at their chosen start phasor,
+  // everything else at the origin. Anchors use the *drawn* tip; cycles fall back to the origin.
+  function layout(list, R, addition) {
+    const ok = p => p && R.vals.get(p.id) && R.vals.get(p.id).status === 'ok';
+    const byId = new Map(list.map(p => [p.id, p]));
+    const start = new Map(), chainEnd = { U: zero, I: zero };
+    // A position set by the user (drag & drop) wins over the chain and the automatic anchors:
+    // p.start = id of the phasor whose tip it hangs on, p.pos = fixed start point { re, im } in V or A.
+    const placed = p => Boolean(p.start || p.pos);
+    if (addition) {
+      for (const p of list) {
+        if (!p.inSum || !ok(p)) continue;
+        if (!placed(p)) start.set(p.id, chainEnd[p.kind]);
+        chainEnd[p.kind] = add(chainEnd[p.kind], R.vals.get(p.id).z);
+      }
+    }
+    const anchorOf = p => {
+      if (p.start) return byId.get(p.start) || null;
+      if (p.isCopy) return null;
+      if (canon(p.name) in ANCHOR && canon(p.name)[0] === p.kind) return R.byName[ANCHOR[canon(p.name)]] || null;
+      return null;
+    };
+    const visiting = new Set();
+    function startOf(p) {
+      if (start.has(p.id)) return start.get(p.id);
+      if (visiting.has(p.id)) return zero;   // cycle: give up, use the origin
+      visiting.add(p.id);
+      let s = zero;
+      const a = anchorOf(p);
+      if (p.pos && !p.start) s = { re: p.pos.re, im: p.pos.im };
+      else if (a && a !== p && a.kind === p.kind && ok(a)) s = add(startOf(a), R.vals.get(a.id).z);
+      visiting.delete(p.id);
+      start.set(p.id, s);
+      return s;
+    }
+    for (const p of list) if (ok(p)) startOf(p);
+    return { start, chainEnd };
+  }
+
+  // Sum of all valid phasors marked "in Summe", per kind.
+  function sums(list, R) {
+    const pick = kind => list.filter(p => p.kind === kind && p.inSum && R.vals.get(p.id).status === 'ok')
+      .map(p => R.vals.get(p.id).z);
+    return { U: sum(pick('U')), I: sum(pick('I')), nU: pick('U').length, nI: pick('I').length };
+  }
+
+  // Power per strand k = 1..3: S_k = U_k · I_k* (strand voltage to N, line current), plus the total.
+  // Only strands with both U_k and I_k known are listed.
+  function strandPowers(R) {
+    const get = n => {
+      const p = R.byName[n], v = p && R.vals.get(p.id);
+      return v && v.status === 'ok' ? v.z : null;
+    };
+    // Delta (any of I12, I23, I31 known): strand = line voltage U12 with strand current I12.
+    // Star: strand voltage U1 (to N) with line current I1.
+    const delta = DELTA_CURRENTS.some(n => get(n));
+    const pairs = delta
+      ? [['U12', 'I12', 'L1–L2'], ['U23', 'I23', 'L2–L3'], ['U31', 'I31', 'L3–L1']]
+      : [['U1', 'I1', 'L1'], ['U2', 'I2', 'L2'], ['U3', 'I3', 'L3']];
+    const strands = [];
+    pairs.forEach(([un, inn, label], i) => {
+      const U = get(un), I = get(inn);
+      if (!U || !I) return;
+      const S = mul(U, conj(I));
+      const phi = mag(U) > EPS && mag(I) > EPS ? normAngle(arg(U) - arg(I)) : null;
+      strands.push({ k: i + 1, label, U: un, I: inn, S, phi, cosPhi: phi === null ? null : Math.cos(rad(phi)) });
+    });
+    return { strands, total: sum(strands.map(s => s.S)), delta };
+  }
+
+  // Angle from phasor a to phasor b in degrees, (-180°, 180°].
+  const angleBetween = (a, b) => normAngle(arg(b) - arg(a));
+
+  // Split d = tipB − tipA into a part along the direction of ref (ΔU, "Längskomponente")
+  // and a part across it (δU, "Querkomponente", positive = counter-clockwise).
+  // corner = tipA + ΔU in the ref direction, where the two components meet at a right angle.
+  function decompose(tipA, tipB, ref) {
+    const m = mag(ref);
+    if (m < EPS) return null;
+    const u = scale(ref, 1 / m), d = sub(tipB, tipA);
+    const r = mul(d, conj(u));   // rotate d so that ref points along +Re
+    return { d, along: r.re, across: r.im, corner: add(tipA, scale(u, r.re)) };
+  }
+
+  // Phase angle, impedance and power from total voltage and current.
+  function analyzeZ(U, I) {
+    const res = { U, I, phi: null, cosPhi: null, Z: null, S: null };
+    if (mag(U) > EPS && mag(I) > EPS) {
+      res.phi = normAngle(arg(U) - arg(I));    // phi = phi_u - phi_i
+      res.cosPhi = Math.cos(rad(res.phi));
+      res.Z = div(U, I);                       // Z = U / I
+      res.S = mul(U, conj(I));                 // S = U * I*  ->  P = Re, Q = Im
+    }
+    return res;
+  }
+  // voltages/currents: arrays of { mag, angle } in V/A and degrees.
+  function analyze(voltages, currents) {
+    return analyzeZ(sum(voltages.map(p => fromPolar(p.mag, p.angle))), sum(currents.map(p => fromPolar(p.mag, p.angle))));
+  }
+
+  // ---------- PNG resolution ----------
+  // CRC-32 as used by PNG chunks.
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // Insert a pHYs chunk (physical pixel size) right after the IHDR chunk.
+  // PNG layout: 8 byte signature, IHDR = 4 length + 4 type + 13 data + 4 CRC -> ends at byte 33.
+  function pngWithPhys(png, pxPerMeter) {
+    const chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+    dv.setUint32(0, 9);                          // data length
+    chunk.set([0x70, 0x48, 0x59, 0x73], 4);      // "pHYs"
+    dv.setUint32(8, pxPerMeter);                 // pixels per metre, x
+    dv.setUint32(12, pxPerMeter);                // pixels per metre, y
+    chunk[16] = 1;                               // unit: metre
+    dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+    const out = new Uint8Array(png.length + chunk.length);
+    out.set(png.subarray(0, 33));
+    out.set(chunk, 33);
+    out.set(png.subarray(33), 33 + chunk.length);
+    return out;
+  }
+
+  // ---------- AC circuit from components ----------
+  // Element present = finite number > 0. R in ohm, L in mH, C in uF.
+  const present = v => typeof v === 'number' && isFinite(v) && v > 0;
+  const J = { re: 0, im: 1 };
+  // Series R-L-C impedance of one strand; null when no element is given.
+  function strandZ(c, w) {
+    c = c || {};
+    const hasR = present(c.R), hasL = present(c.L), hasC = present(c.C);
+    if (!hasR && !hasL && !hasC) return null;
+    return {
+      re: hasR ? c.R : 0,
+      im: (hasL ? w * c.L * 1e-3 : 0) - (hasC ? 1 / (w * c.C * 1e-6) : 0),
+    };
+  }
+  function circuit(spec) {
+    spec = spec || {};
+    const f = spec.f, U = spec.U, type = spec.type;
+    if (!(typeof f === 'number' && isFinite(f) && f > 0)) return { ok: false, msg: 'Frequenz muss größer 0 sein' };
+    if (!(typeof U === 'number' && isFinite(U) && U > 0)) return { ok: false, msg: 'Spannung muss größer 0 sein' };
+    const w = 2 * Math.PI * f;
+    const comps = Array.isArray(spec.Z) ? spec.Z : [];
+    const done = (phasors, Z) => ({ ok: true, phasors, Z, info: { omega: w } });
+    const ph = (kind, name, z) => ({ kind, name, z });
+
+    if (type === 'series') {
+      const c = comps[0] || {};
+      const Zt = strandZ(c, w);
+      if (!Zt) return { ok: false, msg: 'kein Bauteil angegeben' };
+      if (mag(Zt) < EPS) return { ok: false, msg: 'Kurzschluss: Impedanz 0' };
+      const I = div(fromPolar(U, 0), Zt);
+      const out = [];
+      if (present(c.R)) out.push(ph('U', 'U_R', scale(I, c.R)));
+      if (present(c.L)) out.push(ph('U', 'U_L', mul(I, { re: 0, im: w * c.L * 1e-3 })));
+      if (present(c.C)) out.push(ph('U', 'U_C', mul(I, { re: 0, im: -1 / (w * c.C * 1e-6) })));
+      out.push(ph('I', 'I', I));
+      return done(out, [Zt]);
+    }
+    if (type === 'parallel') {
+      const c = comps[0] || {};
+      const Uz = fromPolar(U, 0);
+      const out = [ph('U', 'U', Uz)];
+      let Y = zero;
+      if (present(c.R)) { out.push(ph('I', 'I_R', scale(Uz, 1 / c.R))); Y = add(Y, { re: 1 / c.R, im: 0 }); }
+      if (present(c.L)) {
+        const y = { re: 0, im: -1 / (w * c.L * 1e-3) };
+        out.push(ph('I', 'I_L', mul(Uz, y))); Y = add(Y, y);
+      }
+      if (present(c.C)) {
+        const y = { re: 0, im: w * c.C * 1e-6 };
+        out.push(ph('I', 'I_C', mul(Uz, y))); Y = add(Y, y);
+      }
+      if (out.length === 1) return { ok: false, msg: 'kein Bauteil angegeben' };
+      return done(out, [div({ re: 1, im: 0 }, Y)]);
+    }
+    if (type === 'star' || type === 'delta') {
+      const Zs = [];
+      for (let k = 0; k < 3; k++) {
+        const z = strandZ(comps.length === 1 ? comps[0] : comps[k], w);
+        if (!z) return { ok: false, msg: 'kein Bauteil angegeben' };
+        if (mag(z) < EPS) return { ok: false, msg: 'Kurzschluss: Impedanz 0' };
+        Zs.push(z);
+      }
+      const star = type === 'star';
+      const names = star ? ['1', '2', '3'] : ['12', '23', '31'];
+      const Us = star ? U / Math.sqrt(3) : U;
+      const angles = star ? [0, -120, 120] : [30, -90, 150];
+      const Uv = angles.map(a => fromPolar(Us, a));
+      const out = names.map((n, k) => ph('U', 'U_' + n, Uv[k]))
+        .concat(names.map((n, k) => ph('I', 'I_' + n, div(Uv[k], Zs[k]))));
+      return done(out, Zs);
+    }
+    return { ok: false, msg: 'unbekannter Schaltungstyp' };
+  }
+
+  // ---------- LaTeX / TikZ export ----------
+  const GREEK = { 'Δ': '\\Delta', 'δ': '\\delta', 'φ': '\\varphi', 'ω': '\\omega', 'Σ': '\\Sigma' };
+  const TEX_SPECIAL = {
+    '#': '\\#', '$': '\\$', '%': '\\%', '&': '\\&', '_': '\\_', '{': '\\{', '}': '\\}',
+    '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '\\': '\\textbackslash{}',
+  };
+  // Greek letters -> TeX commands, TeX specials escaped, everything else unchanged.
+  function texText(s) {
+    let out = '';
+    for (const ch of String(s)) {
+      if (GREEK[ch]) out += GREEK[ch] + ' ';
+      else out += TEX_SPECIAL[ch] || ch;
+    }
+    return out.trim();
+  }
+  // Rules: names with "_" are split at the first "_" into main and subscript. Names without "_" are
+  // rendered whole as math text, except "letter + digits" (U1, I12), which become main + digit subscript.
+  function texSym(name, opts) {
+    const o = opts || {};
+    const italic = o.italic !== false;
+    const n = String(name).trim();
+    let main, sub = '';
+    if (n.includes('_')) {
+      ({ main, sub } = splitName(n));
+    } else {
+      const m = /^([A-Za-zΔδφωΣ])(\d+)$/u.exec(n);
+      if (m) { main = m[1]; sub = m[2]; } else main = n;
+    }
+    let m = texText(main);
+    if (!italic) m = '\\mathrm{' + m + '}';
+    if (o.complex) m = '\\underline{' + m + '}';
+    if (!sub) return m;
+    return m + '_{' + (/^\d+$/.test(sub) ? sub : '\\mathrm{' + texText(sub) + '}') + '}';
+  }
+
+  function texNum(v) {
+    const r = Math.round(Number(v) * 1000) / 1000;
+    return !isFinite(r) || r === 0 ? '0' : String(r);
+  }
+  function toTikz(scene, opts) {
+    const o = opts || {};
+    const list = Array.isArray(scene) ? scene : [];
+    const colors = [];
+    const colorName = hex => {
+      const h = String(hex).replace('#', '').toUpperCase();
+      let i = colors.indexOf(h);
+      if (i < 0) { colors.push(h); i = colors.length - 1; }
+      return 'zc' + (i + 1);
+    };
+    // Pass 1: register colours in order of first use so definitions can precede the drawing.
+    const body = [];
+    const n = v => texNum(v);
+    const emit = items => { for (const p of items) {
+      if (p.t === 'scope') {   // group with an optional clip rectangle (used for the grid)
+        body.push('\\begin{scope}');
+        if (p.clip) body.push(`\\clip (${n(p.clip.x)},${n(p.clip.y)}) rectangle ++(${n(p.clip.w)},${n(p.clip.h)});`);
+        emit(p.items || []);
+        body.push('\\end{scope}');
+        continue;
+      }
+      if (p.t === 'poly') {
+        body.push(`\\fill[${colorName(p.fill || '#000000')}] ${p.points.map(([x, y]) => `(${n(x)},${n(y)})`).join(' -- ')} -- cycle;`);
+        continue;
+      }
+      if (p.t === 'circle') {
+        const opt = [colorName(p.color || '#000000'), 'line width=' + n(p.width == null ? 0.8 : p.width) + 'pt'];
+        if (p.dash) opt.push(p.dash === 'dashdot' ? 'dash dot' : p.dash);
+        body.push(`\\draw[${opt.join(', ')}] (${n(p.cx)},${n(p.cy)}) circle[radius=${n(p.r)}];`);
+        continue;
+      }
+      if (p.t === 'line' || p.t === 'arc') {
+        const opt = [colorName(p.color || '#000000'), 'line width=' + n(p.width == null ? 0.8 : p.width) + 'pt'];
+        if (p.dash) opt.push(p.dash === 'dashdot' ? 'dash dot' : p.dash);
+        if (p.t === 'line') {
+          if (p.arrow) opt.push('-{Stealth[length=2.5mm]}');
+          body.push(`\\draw[${opt.join(', ')}] (${n(p.x1)},${n(p.y1)}) -- (${n(p.x2)},${n(p.y2)});`);
+        } else {
+          body.push(`\\draw[${opt.join(', ')}] (${n(p.cx)},${n(p.cy)}) ++(${n(p.a1)}:${n(p.r)}) ` +
+            `arc[start angle=${n(p.a1)}, end angle=${n(p.a2)}, radius=${n(p.r)}];`);
+        }
+      } else if (p.t === 'text') {
+        const opt = [];
+        if (p.color) opt.push('text=' + colorName(p.color));
+        if (p.size === 'small') opt.push('font=\\small');
+        else if (p.size === 'footnote') opt.push('font=\\footnotesize');
+        if (p.anchor) opt.push('anchor=' + p.anchor);
+        if (p.halo) opt.push('fill=' + colorName(p.halo), 'inner sep=1pt');   // background box so lines don't cross the label
+        body.push(`\\node[${opt.join(', ')}] at (${n(p.x)},${n(p.y)}) {${p.tex}};`);
+      } else if (p.t === 'rect') {
+        body.push(`\\fill[${colorName(p.fill || '#ffffff')}] (${n(p.x)},${n(p.y)}) rectangle ++(${n(p.w)},${n(p.h)});`);
+      }
+    } };
+    emit(list);
+    const head = [];
+    if (o.comment) for (const l of String(o.comment).split(/\r?\n/)) head.push('% ' + l);
+    head.push('% Phasor diagram (TikZ). Needs in the preamble:',
+      '%   \\usepackage{tikz}',
+      '%   \\usetikzlibrary{arrows.meta}',
+      '% Include it with \\input{filename} (no \\begin{figure} needed).');
+    const defs = colors.map((h, i) => `\\definecolor{zc${i + 1}}{HTML}{${h}}`);
+    return [...head, '\\begin{tikzpicture}[x=1cm, y=1cm]', ...defs, ...body, '\\end{tikzpicture}'].join('\n') + '\n';
+  }
+
+  // New order for the phasors of one kind. ids = their ids in the wanted order.
+  // Phasors of the other kind keep their places, so voltages and currents can be sorted independently.
+  // The order matters for the head-to-tail addition, which chains the phasors in list order.
+  function reorder(list, kind, ids) {
+    const byId = new Map(list.map(p => [p.id, p]));
+    const wanted = ids.map(id => byId.get(id)).filter(p => p && p.kind === kind);
+    const rest = list.filter(p => p.kind === kind && !wanted.includes(p));   // ids not mentioned stay at the end
+    const queue = wanted.concat(rest);
+    return list.map(p => (p.kind === kind ? queue.shift() : p));
+  }
+
+  return {
+    reorder,
+    EPS, zero, fromPolar, add, sub, scale, mul, div, conj, sum, mag, arg, normAngle,
+    parseNum, numStr, niceStep, fmt, fmtRect, esc, splitName, canon, pretty,
+    toComplex, convertFormat, LINES, canAuto, isLine, isDeltaCurrent, isNeutralCurrent, autoByDefault, defaultInSum,
+    resolve, layout, sums, strandPowers, angleBetween, decompose,
+    analyzeZ, analyze, crc32, pngWithPhys,
+    circuit, texSym, toTikz,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Phasor;
+</script>
+
+<script>
+const PX_PER_CM = 40;   // one cm in the exported SVG/PNG
+const PNG_SCALE = 3;    // PNG pixels per SVG unit: 120 px/cm, about 305 dpi
+const UNIT = { U: 'V', I: 'A' };
+const PRESETS = {
+  U: ['U_1', 'U_2', 'U_3', 'U_N', 'U_12', 'U_23', 'U_31', 'U_R', 'U_L', 'U_C', 'U_ges'],
+  I: ['I_1', 'I_2', 'I_3', 'I_N', 'I_12', 'I_23', 'I_31', 'I_R', 'I_L', 'I_C', 'I_ges'],
+};
+
+// Diagram color themes. They are written into the SVG, so exports look the same.
+const THEMES = {
+  light:     { bg: '#ffffff', grid: '#e3e6ec', axis: '#555555', text: '#333333', muted: '#777777', rule: '#cccccc', U: '#1e66d0', Ut: '#0d2f6e', I: '#d32f2f', It: '#8b0000', aux: '#2e9d3a' },
+  dark:      { bg: '#1b1e24', grid: '#2e333c', axis: '#9aa1ad', text: '#e6e8ec', muted: '#9aa1ad', rule: '#3a3f49', U: '#5a9cff', Ut: '#a9cbff', I: '#ff6b6b', It: '#ffb0b0', aux: '#5fd16b' },
+  scope:     { bg: '#03140a', grid: '#0e3b1d', axis: '#39b866', text: '#7dffa8', muted: '#39b866', rule: '#0e3b1d', U: '#4fc3ff', Ut: '#b0e6ff', I: '#ff5f5f', It: '#ffb3b3', aux: '#f2d24b' },
+  blueprint: { bg: '#0f3a73', grid: '#2c5d9c', axis: '#d6e6ff', text: '#ffffff', muted: '#bcd4f5', rule: '#2c5d9c', U: '#9fd8ff', Ut: '#e3f4ff', I: '#ff9a9a', It: '#ffd0d0', aux: '#9cf0a0' },
+};
+// aux = color of auxiliary constructions (angles, ΔU/δU), green like in textbooks
+const BW = { ...THEMES.light, axis: '#000', text: '#000', muted: '#000', U: '#000', Ut: '#000', I: '#000', It: '#000', aux: '#000' };
+
+let nextId = 1;
+function mk(kind, name, mag, angle, extra = {}) {
+  const p = { id: 'p' + nextId++, kind, name, format: 'polar', mag: String(mag), angle: String(angle), re: '', im: '',
+    auto: false, isCopy: false, copyOf: null, start: null, pos: null, inSum: true, ...extra };
+  if (!('inSum' in extra)) p.inSum = Phasor.defaultInSum(p);
+  return p;
+}
+
+const EXAMPLES = {
+  series: { addition: true, axes: 'cart', list: () => [
+    mk('U', 'U_R', 100, 0), mk('U', 'U_L', 60, 90),
+    mk('I', 'I_1', 2, -30), mk('I', 'I_2', '1,5', 45),
+  ] },
+  three: { addition: false, axes: 'star', list: () => [
+    mk('U', 'U_1', 230, 0), mk('U', 'U_2', 230, -120), mk('U', 'U_3', 230, 120),
+    mk('U', 'U_12', '', '', { auto: true }), mk('U', 'U_23', '', '', { auto: true }), mk('U', 'U_31', '', '', { auto: true }),
+    mk('I', 'I_1', 10, -30), mk('I', 'I_2', 8, -150), mk('I', 'I_3', 5, 100),
+    mk('I', 'I_N', '', '', { auto: true }),
+  ] },
+  // Symmetric delta load, 30° inductive: line currents entered, strand currents I12..I31 calculated
+  // fixed current scale, otherwise the auto scale draws the current triangle exactly on top of the voltage triangle
+  delta: { addition: false, axes: 'star', scaleI: '5', list: () => [
+    mk('U', 'U_1', 230, 0), mk('U', 'U_2', 230, -120), mk('U', 'U_3', 230, 120),
+    mk('U', 'U_12', '', '', { auto: true }), mk('U', 'U_23', '', '', { auto: true }), mk('U', 'U_31', '', '', { auto: true }),
+    mk('I', 'I_1', '17,32', -30), mk('I', 'I_2', '17,32', -150), mk('I', 'I_3', '17,32', 90),
+    mk('I', 'I_12', '', '', { auto: true }), mk('I', 'I_23', '', '', { auto: true }), mk('I', 'I_31', '', '', { auto: true }),
+  ] },
+  // Line with ohmic-inductive load: U_1Y = U_2Y + R_L·I_L + jX_L·I_L (= U_ges), with δ, ΔU and δU
+  // Exaggerated line drops so the construction stays readable; 20 V/cm, cropped to the phasors
+  line: { addition: true, axes: 'none', scaleU: '20', scaleI: '5', list: () => [
+    mk('U', 'U_2Y', 230, 0), mk('U', 'U_R', 40, -30), mk('U', 'U_X', 70, 60),
+    mk('I', 'I_L', 20, -30),
+  ], aux: L => [
+    { id: 'a' + nextId++, type: 'angle', a: L[0].id, b: 'tot:U', label: 'δ', radius: '3' },
+    { id: 'a' + nextId++, type: 'comp', a: L[0].id, b: 'tot:U', label: 'ΔU', label2: 'δU' },
+  ] },
+};
+
+const state = {
+  list: [],
+  aux: [],       // auxiliary constructions: { id, type: 'angle'|'comp', a, b, label, label2, radius }
+  offsets: {},   // drag offsets in SVG units: 'lbl:<id>', 'tot:U', 'tot:I', 'phi', 'legend', 'aux:<id>[:2]'
+  sel: new Set(),   // ids of selected phasors; dragging one of them moves all of them together
+  selMode: false,   // tap selects instead of needing Shift/Ctrl (for tablets)
+  // Circuit from components. Values are kept as typed text (decimal comma allowed). Z = strands 1..3.
+  circuit: { on: false, type: 'series', f: '50', U: '230', sym: true,
+    Z: [{ R: '10', L: '31,83', C: '' }, { R: '10', L: '', C: '' }, { R: '10', L: '', C: '' }] },
+};
+let lastR = null;
+let lastDraw = null;   // inputs of the last draw() call, the TikZ export draws again from them   // last resolve() result, used to prefill values when "automatisch" is switched off
+
+const $ = id => document.getElementById(id);
+const byId = id => state.list.find(p => p.id === id);
+const shownName = p => (p.isCopy && byId(p.copyOf) ? byId(p.copyOf).name : p.name);
+
+// ---------- auxiliary constructions (angle, ΔU/δU) ----------
+// References are phasor ids or 'tot:U' / 'tot:I' for the sums (only while addition is on).
+
+const refKind = ref => (ref && ref.startsWith('tot:') ? ref[4] : byId(ref) ? byId(ref).kind : null);
+const refName = ref => (ref && ref.startsWith('tot:') ? ref[4] + '_ges' : byId(ref) ? shownName(byId(ref)) : '?');
+
+function refOptions(sel, kind) {
+  const opts = state.list.filter(p => !kind || p.kind === kind)
+    .map(p => [p.id, Phasor.pretty(shownName(p)) + (p.isCopy ? ' (Kopie)' : '')]);
+  if ($('addition').checked) for (const k of ['U', 'I']) if (!kind || kind === k) opts.push(['tot:' + k, `${k}_ges (Summe)`]);
+  return opts.map(([v, t]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${Phasor.esc(t)}</option>`).join('');
+}
+
+function addAux(type) {
+  const us = state.list.filter(p => p.kind === 'U');
+  const a = us[0] ? us[0].id : null;
+  const b = $('addition').checked ? 'tot:U' : us[1] ? us[1].id : a;
+  state.aux.push(type === 'angle'
+    ? { id: 'a' + nextId++, type, a, b, label: 'δ', radius: '2' }
+    : { id: 'a' + nextId++, type, a, b, label: 'ΔU', label2: 'δU' });
+  renderAux();
+  update();
+}
+
+// Cards are rebuilt from update() unless the user is typing in one of them (keeps focus on tablets).
+function renderAux() {
+  const host = $('list-aux');
+  host.innerHTML = state.aux.length ? '' :
+    '<p class="empty">Winkel zwischen zwei Zeigern (z. B. δ) oder Zerlegung eines Spannungsfalls in Längs- und Querkomponente (ΔU, δU).</p>';
+  for (const a of state.aux) {
+    const d = document.createElement('div');
+    d.className = 'ph';
+    d.dataset.aux = a.id;
+    const del = '<button type="button" class="del" title="Entfernen">✕</button>';
+    if (a.type === 'angle') {
+      d.innerHTML = `<div class="ph-head"><span class="lbl">Winkel</span><input type="text" class="a-label" data-f="label" style="max-width:6em"><span class="spacer"></span>${del}</div>
+        <div class="ph-val"><label class="field">von<select data-f="a">${refOptions(a.a)}</select></label>
+        <label class="field">nach<select data-f="b">${refOptions(a.b)}</select></label>
+        <label class="field">Bogenradius in cm<input type="text" inputmode="decimal" data-f="radius"></label>
+        <span class="computed wide"></span></div>`;
+    } else {
+      d.innerHTML = `<div class="ph-head"><span class="lbl">Längs</span><input type="text" data-f="label" style="max-width:5em">
+        <span class="lbl">Quer</span><input type="text" data-f="label2" style="max-width:5em"><span class="spacer"></span>${del}</div>
+        <div class="ph-val"><label class="field">von (Bezugsrichtung)<select data-f="a">${refOptions(a.a)}</select></label>
+        <label class="field">nach<select data-f="b">${refOptions(a.b, refKind(a.a))}</select></label>
+        <span class="computed wide"></span></div>`;
+    }
+    d.querySelectorAll('input[data-f]').forEach(inp => {
+      inp.value = a[inp.dataset.f];
+      inp.addEventListener('input', () => { a[inp.dataset.f] = inp.value; update(); });
+    });
+    d.querySelectorAll('select[data-f]').forEach(sel => sel.addEventListener('change', () => {
+      a[sel.dataset.f] = sel.value;
+      renderAux();
+      update();
+    }));
+    d.querySelector('.del').addEventListener('click', () => {
+      state.aux = state.aux.filter(x => x !== a);
+      renderAux();
+      update();
+    });
+    host.appendChild(d);
+  }
+}
+
+// Geometry of every construction, shared by drawing, results panel and footer.
+function auxResults(R, lay, res, o) {
+  const geo = ref => {
+    if (ref === 'tot:U' || ref === 'tot:I') return o.addition ? { kind: ref[4], s: Phasor.zero, z: res[ref[4]] } : null;
+    const p = byId(ref), v = p && R.vals.get(p.id);
+    return v && v.status === 'ok' ? { kind: p.kind, s: lay.start.get(p.id), z: v.z } : null;
+  };
+  return state.aux.map(a => {
+    const A = geo(a.a), B = geo(a.b);
+    if (!A || !B) return { a, msg: 'Zeiger fehlt oder ist ungültig' };
+    if (a.type === 'angle') {
+      if (Phasor.mag(A.z) < Phasor.EPS || Phasor.mag(B.z) < Phasor.EPS) return { a, msg: 'ein Zeiger hat die Länge 0' };
+      return { a, A, B, angle: Phasor.angleBetween(A.z, B.z) };
+    }
+    if (A.kind !== B.kind) return { a, msg: 'beide Zeiger müssen Spannungen oder beide Ströme sein' };
+    const tipA = Phasor.add(A.s, A.z), tipB = Phasor.add(B.s, B.z);
+    const dc = Phasor.decompose(tipA, tipB, A.z);
+    return dc ? { a, A, B, tipA, tipB, ...dc } : { a, msg: 'Bezugszeiger hat die Länge 0' };
+  });
+}
+
+function refreshAux(list) {
+  const f = Phasor.fmt;
+  for (const x of list) {
+    const out = document.querySelector(`[data-aux="${x.a.id}"] .computed`);
+    if (!out) continue;
+    out.classList.toggle('err', Boolean(x.msg));
+    if (x.msg) out.textContent = `nicht darstellbar: ${x.msg}`;
+    else if (x.a.type === 'angle') out.textContent = `= ${f(x.angle, 2)}°`;
+    else out.textContent = `${x.a.label} = ${f(x.along)} ${UNIT[x.A.kind]},  ${x.a.label2} = ${f(x.across)} ${UNIT[x.A.kind]}`;
+  }
+}
+
+// Label text of a construction: "ΔU_Y" -> ΔU with subscript Y. Not a complex quantity, so no underline.
+function auxSym(t) {
+  const i = String(t).indexOf('_');
+  return i > 0 ? sym(Phasor.esc(t.slice(0, i)), Phasor.esc(t.slice(i + 1)), false) : sym(Phasor.esc(t), '', false);
+}
+
+// ---------- input cards ----------
+// Rule for tablet stability: typing in a value field never rebuilds the card (focus and cursor stay).
+// Cards are rebuilt only on structural changes (name, format, copy, auto, add, delete).
+
+function renderList(kind) {
+  const host = $('list-' + kind);
+  host.innerHTML = '';
+  const same = state.list.filter(p => p.kind === kind);
+  if (!same.length) host.innerHTML = '<p class="empty">Noch keine Zeiger.</p>';
+  for (const p of same) host.appendChild(buildCard(p, same));
+}
+
+function numField(p, f, label, signed) {
+  // ± button: iOS number keypads often lack a minus key. pointerdown is cancelled so the input keeps focus.
+  return `<label class="field">${label}<span class="num"><input type="text" inputmode="decimal" data-f="${f}">` +
+    (signed ? `<button type="button" class="pm small" data-pm="${f}" tabindex="-1" title="Vorzeichen umkehren">±</button>` : '') +
+    `</span></label>`;
+}
+
+function buildCard(p, same) {
+  const d = document.createElement('div');
+  d.className = 'ph';
+  const others = same.filter(q => q.id !== p.id);
+  const autoOn = Phasor.canAuto(p) && p.auto;
+  let head = `<button type="button" class="grip" title="Ziehen zum Umsortieren (oder Pfeiltasten ↑ ↓)" aria-label="Zeiger verschieben">⠿</button>` +
+    `<button type="button" class="fold" title="Ein-/ausklappen">${p.collapsed ? '▸' : '▾'}</button><span class="swatch ${p.kind}"></span>`;
+  let val = '';
+
+  if (p.isCopy) {
+    const srcs = others.filter(q => !q.isCopy);
+    head += `<span class="lbl">Kopie von</span><select class="src">` +
+      (srcs.length ? srcs.map(q => `<option value="${q.id}"${q.id === p.copyOf ? ' selected' : ''}>${Phasor.esc(Phasor.pretty(q.name))}</option>`).join('')
+        : '<option value="">– kein Zeiger –</option>') + `</select><span class="spacer"></span>`;
+    val = `<label class="field wide">Startpunkt<select class="start"><option value="">Ursprung</option>` +
+      others.map(q => `<option value="${q.id}"${q.id === p.start ? ' selected' : ''}>Spitze von ${Phasor.esc(Phasor.pretty(shownName(q)))}${q.isCopy ? ' (Kopie)' : ''}</option>`).join('') +
+      `</select></label><span class="computed wide"></span>`;
+  } else {
+    const preset = PRESETS[p.kind].includes(p.name);
+    head += `<select class="name-sel" title="Bezeichnung">` +
+      PRESETS[p.kind].map(n => `<option value="${n}"${n === p.name ? ' selected' : ''}>${Phasor.pretty(n)}</option>`).join('') +
+      `<option value="__custom"${preset ? '' : ' selected'}>Eigener Name…</option></select>` +
+      `<input type="text" class="name-free" placeholder="z. B. U_R1"${preset ? ' hidden' : ''}>` +
+      (preset ? '<span class="spacer"></span>' : '') +
+      (autoOn ? '' : `<button type="button" class="small fmt" title="Eingabeformat umschalten">${p.format === 'polar' ? '∠ Polar' : 'a + jb'}</button>`);
+    if (autoOn) {
+      val = `<span class="computed wide"></span>`;
+    } else if (p.format === 'polar') {
+      val = numField(p, 'mag', `Betrag in ${UNIT[p.kind]}`, false) + numField(p, 'angle', 'Winkel in °', true);
+    } else {
+      val = numField(p, 're', `Realteil a in ${UNIT[p.kind]}`, true) + numField(p, 'im', `Imaginärteil b in ${UNIT[p.kind]}`, true);
+    }
+  }
+  head += `<button type="button" class="del" title="Zeiger löschen">✕</button>`;
+
+  const flags = `<label><input type="checkbox" class="f-sum"${p.inSum ? ' checked' : ''}> in Summe</label>` +
+    `<label><input type="checkbox" class="f-copy"${p.isCopy ? ' checked' : ''}> Kopie (gestrichelt)</label>` +
+    (Phasor.canAuto(p) ? `<label><input type="checkbox" class="f-auto"${p.auto ? ' checked' : ''}> automatisch berechnen</label>` : '') +
+    // phasor was moved by drag & drop (copies show their start point in the select instead)
+    ((p.start && !p.isCopy) || p.pos ? `<button type="button" class="small f-reset" title="Wieder an die Standardposition">↺ Position</button>` : '');
+
+  d.innerHTML = `<div class="ph-head">${head}</div><div class="ph-sum"></div><div class="ph-val">${val}</div><div class="ph-flags">${flags}</div>`;
+  d.dataset.id = p.id;
+  d.classList.toggle('collapsed', Boolean(p.collapsed));
+  wireCard(d, p);
+  return d;
+}
+
+// ---------- sorting cards ----------
+// Drag the grip: the card moves through the list while the pointer moves (DOM order = live preview).
+// On release the new DOM order becomes the order in state.list. Pointer events work with mouse, pen and touch;
+// the HTML5 drag-and-drop API would not work on tablets.
+function applyCardOrder(kind) {
+  const ids = [...$('list-' + kind).querySelectorAll(':scope > .ph')].map(c => c.dataset.id);
+  state.list = Phasor.reorder(state.list, kind, ids);
+  renderList(kind);
+  update();
+}
+
+function wireGrip(d, p) {
+  const grip = d.querySelector('.grip');
+  grip.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    // No pointer capture here: moving the card in the DOM would release it after the first step.
+    // Instead the whole window listens until the button or finger is released.
+    const host = d.parentElement, scroller = host.closest('main > section');
+    const before = [...host.children].map(c => c.dataset.id).join();
+    d.classList.add('dragging');
+    const move = ev => {
+      if (ev.pointerId !== e.pointerId) return;   // ignore a second finger
+      // insert the card before the first other card whose middle is below the pointer
+      const others = [...host.querySelectorAll(':scope > .ph')].filter(c => c !== d);
+      const next = others.find(c => { const r = c.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+      if (next) { if (d.nextElementSibling !== next) host.insertBefore(d, next); }
+      else if (host.lastElementChild !== d) host.appendChild(d);
+      // scroll the column when the pointer gets close to its upper or lower edge
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        if (ev.clientY < r.top + 40) scroller.scrollTop -= 12;
+        else if (ev.clientY > r.bottom - 40) scroller.scrollTop += 12;
+      }
+    };
+    const end = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      d.classList.remove('dragging');
+      if ([...host.children].map(c => c.dataset.id).join() !== before) applyCardOrder(p.kind);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
+  // keyboard: arrow keys on the focused grip move the card by one place
+  grip.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const host = d.parentElement;
+    if (e.key === 'ArrowUp' && d.previousElementSibling) host.insertBefore(d, d.previousElementSibling);
+    else if (e.key === 'ArrowDown' && d.nextElementSibling) host.insertBefore(d.nextElementSibling, d);
+    else return;
+    applyCardOrder(p.kind);
+    const again = document.querySelector(`.ph[data-id="${p.id}"] .grip`);
+    if (again) again.focus();
+  });
+}
+
+function wireCard(d, p) {
+  const q = sel => d.querySelector(sel);
+  const rerender = () => { renderList(p.kind); update(); };
+  wireGrip(d, p);
+  // Folding only toggles a CSS class, the card is not rebuilt.
+  q('.fold').addEventListener('click', () => {
+    p.collapsed = !p.collapsed;
+    d.classList.toggle('collapsed', p.collapsed);
+    q('.fold').textContent = p.collapsed ? '▸' : '▾';
+  });
+
+  d.querySelectorAll('input[data-f]').forEach(inp => {
+    inp.value = p[inp.dataset.f];   // set via property: user text is never parsed as HTML
+    inp.addEventListener('input', () => { p[inp.dataset.f] = inp.value; update(); });
+  });
+  d.querySelectorAll('[data-pm]').forEach(btn => {
+    btn.addEventListener('pointerdown', e => e.preventDefault());   // keep focus and keyboard in the input
+    btn.addEventListener('click', () => {
+      const inp = d.querySelector(`input[data-f="${btn.dataset.pm}"]`);
+      const v = inp.value.trim();
+      inp.value = v.startsWith('-') ? v.slice(1) : v === '' ? '-' : '-' + v;
+      p[btn.dataset.pm] = inp.value;
+      update();
+    });
+  });
+
+  const nameSel = q('.name-sel'), nameFree = q('.name-free');
+  if (nameFree) nameFree.value = PRESETS[p.kind].includes(p.name) ? '' : p.name;
+  nameSel && nameSel.addEventListener('change', () => {
+    if (nameSel.value === '__custom') {
+      nameFree.hidden = false;
+      nameFree.focus();
+      return;
+    }
+    p.name = nameSel.value;
+    p.auto = Phasor.autoByDefault(p);   // line voltages and I_N default to "calculate"
+    p.inSum = Phasor.defaultInSum(p);
+    rerender();
+  });
+  if (nameFree) {
+    nameFree.addEventListener('input', () => { if (nameFree.value.trim()) { p.name = nameFree.value.trim(); update(); } });
+    nameFree.addEventListener('change', () => { if (nameFree.value.trim()) { p.inSum = Phasor.defaultInSum(p); rerender(); } });
+  }
+
+  q('.fmt') && q('.fmt').addEventListener('click', () => {
+    Object.assign(p, Phasor.convertFormat(p, p.format === 'polar' ? 'rect' : 'polar'));
+    rerender();
+  });
+  q('.del').addEventListener('click', () => {
+    state.list = state.list.filter(x => x !== p);
+    for (const x of state.list) {   // drop references to the deleted phasor
+      if (x.copyOf === p.id) x.copyOf = null;
+      if (x.start === p.id) x.start = null;
+    }
+    rerender();
+  });
+  q('.src') && q('.src').addEventListener('change', e => { p.copyOf = e.target.value || null; rerender(); });
+  q('.start') && q('.start').addEventListener('change', e => { p.start = e.target.value || null; p.pos = null; rerender(); });
+  q('.f-reset') && q('.f-reset').addEventListener('click', () => { p.start = null; p.pos = null; rerender(); });
+  q('.f-sum').addEventListener('change', e => { p.inSum = e.target.checked; update(); });
+  q('.f-copy').addEventListener('change', e => {
+    p.isCopy = e.target.checked;
+    if (p.isCopy) {
+      const src = state.list.find(x => x.kind === p.kind && x !== p && !x.isCopy);
+      p.copyOf = src ? src.id : null;
+      p.inSum = false;
+    } else {
+      p.inSum = Phasor.defaultInSum(p);
+    }
+    rerender();
+  });
+  q('.f-auto') && q('.f-auto').addEventListener('change', e => {
+    p.auto = e.target.checked;
+    // switching to manual: start from the last computed value instead of an empty field
+    const v = lastR && lastR.vals.get(p.id);
+    if (!p.auto && v && v.status === 'ok') {
+      Object.assign(p, { format: 'polar', mag: Phasor.numStr(Phasor.mag(v.z)), angle: Phasor.numStr(Phasor.arg(v.z)) });
+    }
+    rerender();
+  });
+}
+
+// Show computed values and mark invalid fields, without rebuilding the cards.
+function refreshCards(R) {
+  const f = Phasor.fmt;
+  document.querySelectorAll('.ph').forEach(d => {
+    const p = byId(d.dataset.id);
+    if (!p) return;
+    const v = R.vals.get(p.id);
+    const sum = d.querySelector('.ph-sum');
+    if (sum) sum.textContent = v.status === 'ok'
+      ? `${f(Phasor.mag(v.z))} ${UNIT[p.kind]} ∠ ${f(Phasor.arg(v.z), 2)}°${p.inSum ? '' : '  · nicht in Summe'}${p.auto && Phasor.canAuto(p) ? '  · automatisch' : ''}`
+      : 'ungültig';
+    const out = d.querySelector('.computed');
+    if (out) {
+      out.classList.toggle('err', v.status !== 'ok');
+      out.textContent = v.status === 'ok'
+        ? `= ${f(Phasor.mag(v.z))} ${UNIT[p.kind]} ∠ ${f(Phasor.arg(v.z), 2)}°  (${Phasor.fmtRect(v.z)} ${UNIT[p.kind]})`
+        : `nicht berechenbar: ${v.msg}`;
+    }
+    d.querySelectorAll('input[data-f]').forEach(inp => {
+      const t = inp.value.trim();
+      inp.classList.toggle('bad', (t !== '' && !Number.isFinite(Phasor.parseNum(t))) || (inp.dataset.f === 'mag' && t === '' && v.status === 'invalid'));
+    });
+  });
+}
+
+// ---------- SVG drawing ----------
+
+const SANS = 'system-ui, "Segoe UI", Arial, sans-serif';
+const SERIF = '"Times New Roman", "Liberation Serif", "DejaVu Serif", serif';
+let ST = { font: SANS, italic: false, ul: false, weight: 600 };   // text style, set in draw()
+let T = THEMES.light;                                               // colors, set in draw()
+
+// Formula symbol with optional upright subscript. Arguments must already be escaped.
+// Report style follows DIN 1338 / DIN 5483: symbols italic, complex quantities underlined (U̲).
+// TeX code of every symbol drawn, keyed by its SVG markup; used by the TikZ export.
+const TEXMAP = new Map();
+const unesc = t => String(t).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+function sym(main, subscript, complex = true) {
+  const html = symHtml(main, subscript, complex);
+  if (!TEXMAP.has(html)) {
+    TEXMAP.set(html, Phasor.texSym(unesc(main) + (subscript ? '_' + unesc(subscript) : ''),
+      { complex: complex && ST.ul, italic: true }));   // LaTeX convention: quantity symbols italic
+  }
+  return html;
+}
+
+// Plain text (with symbols from sym()) -> LaTeX text with inline math.
+const TEX_CHARS = { '≙': '$\\widehat{=}$', '∠': '$\\angle$', '·': '$\\cdot$', '−': '$-$', 'φ': '$\\varphi$', '°': '$^\\circ$',
+  'Σ': '$\\Sigma$', 'Δ': '$\\Delta$', 'δ': '$\\delta$', 'ω': '$\\omega$', '≈': '$\\approx$', 'Ω': '$\\Omega$', 'µ': '$\\mu$',
+  '√': '$\\sqrt{2}$', '‖': '$\\parallel$' };
+function htmlToTex(html) {
+  if (TEXMAP.has(html)) return `$${TEXMAP.get(html)}$`;
+  const keep = [];
+  let t = String(html);
+  for (const [h, tex] of [...TEXMAP].sort((a, b) => b[0].length - a[0].length)) {
+    if (t.includes(h)) { t = t.split(h).join(`\u0001${keep.length}\u0002`); keep.push(`$${tex}$`); }
+  }
+  t = unesc(t.replace(/<[^>]*>/g, '').replace(/​/g, ''));
+  t = t.replace(/[#$%&_{}~^\\]/g, ch => (ch === '\\' ? '\\textbackslash{}' : ch === '~' ? '\\textasciitilde{}' : ch === '^' ? '\\textasciicircum{}' : '\\' + ch));
+  t = t.replace(/(^|[\s(=])-(?=\d)/g, '$1−');   // "-30°": a minus sign, not a hyphen
+  t = t.replace(/√2/g, '√').replace(/[≙∠·−φ°ΣΔδωΩµ√‖≈]/g, ch => TEX_CHARS[ch]);
+  return t.replace(/\u0001(\d+)\u0002/g, (m, i) => keep[i]);
+}
+const texAttr = html => ` data-tex="${Phasor.esc(htmlToTex(html))}"`;
+
+function symHtml(main, subscript, complex = true) {
+  let m = main;
+  if (ST.ul && complex) m += '̲';   // combining low line = underline that survives any export
+  if (ST.italic) m = `<tspan font-style="italic">${m}</tspan>`;
+  if (!subscript) return m;
+  // The last tspan moves the baseline back up, so text after the symbol is not lowered.
+  // It holds a zero-width space: browsers ignore dy on an empty tspan, and the baseline would drift.
+  return `${m}<tspan dy="4" font-size="0.75em">${subscript}</tspan><tspan dy="-4">​</tspan>`;
+}
+function nameSym(name) {
+  const { main, sub } = Phasor.splitName(name);
+  return sym(Phasor.esc(main), Phasor.esc(sub));
+}
+
+function arrow(x1, y1, x2, y2, col, w, dash = null) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+  if (L < 0.5) return '';
+  const head = Math.min(7 + w * 2.5, L * 0.6), hw = head * 0.45;
+  const ux = dx / L, uy = dy / L;
+  const bx = x2 - ux * head, by = y2 - uy * head;   // base of the arrow head
+  const da = dash ? ` stroke-dasharray="${dash}"` : '';
+  // classes arr/arrhead let the TikZ export turn this pair back into one arrow
+  return `<line class="arr" x1="${x1}" y1="${y1}" x2="${bx}" y2="${by}" stroke="${col}" stroke-width="${w}"${da}/>` +
+    `<polygon class="arrhead" points="${x2},${y2} ${bx - uy * hw},${by + ux * hw} ${bx + uy * hw},${by - ux * hw}" fill="${col}"/>`;
+}
+
+function label(x, y, html, col, size = 15) {
+  return `<text x="${x}" y="${y}" fill="${col}" font-size="${size}" font-weight="${ST.weight}" font-family='${ST.font}' ` +
+    `text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="${T.bg}" stroke-width="4" stroke-linejoin="round"${texAttr(html)}>${html}</text>`;
+}
+
+function text(x, y, html, col, size, anchor = 'start', extra = '') {
+  return `<text x="${x}" y="${y}" font-size="${size}" fill="${col}" font-family='${ST.font}' text-anchor="${anchor}" ${extra}${texAttr(html)}>${html}</text>`;
+}
+
+// Wrap an element so it can be dragged; `key` addresses its offset in state.offsets.
+const draggable = (key, inner) => `<g data-drag="${key}" style="cursor:move;touch-action:none">${inner}</g>`;
+const off = key => state.offsets[key] || { x: 0, y: 0 };
+
+// ---- time plot u(t), i(t) ----
+// Every phasor X (RMS value, angle φ) is the instantaneous value x(t) = √2 · X · sin(ωt + φ).
+// The plot shows one period, voltages on the left axis, currents on the right axis.
+const TIME_DASH = ['', '7 4', '2 3', '10 3 2 3', '5 2'];
+
+function drawTime(list, R, res, n, o) {
+  if (o.timePlot === 'none') return null;
+  const vis = { U: o.showU, I: o.showI };
+  const curves = [];
+  const totals = o.timePlot === 'tot' || (o.timePlot === 'auto' && o.addition);
+  if (totals) {
+    if (o.addition && n.nU && vis.U) curves.push({ kind: 'U', name: 'U_ges', z: res.U, tot: true });
+    if (o.addition && n.nI && vis.I) curves.push({ kind: 'I', name: 'I_ges', z: res.I, tot: true });
+  } else {
+    for (const p of list) {
+      const v = R.vals.get(p.id);
+      if (p.isCopy || !vis[p.kind] || !v || v.status !== 'ok') continue;
+      if (o.timePlot === 'auto' && p.auto && Phasor.canAuto(p)) continue;   // "automatisch": only entered phasors
+      curves.push({ kind: p.kind, name: p.name, z: v.z, tot: false });
+    }
+  }
+  if (!curves.length) return null;
+
+  const f = Phasor.fmt, fs = o.report ? 2 : 0;
+  const W = 720, x0 = 70, x1 = W - 70, top = 34, ph = 220, mid = top + ph / 2;
+  // axis range per kind: peak values rounded up to a nice step
+  const ax = {};
+  for (const kind of ['U', 'I']) {
+    const peak = Math.max(0, ...curves.filter(c => c.kind === kind).map(c => Math.SQRT2 * Phasor.mag(c.z)));
+    if (!(peak > 0)) continue;
+    const step = Phasor.niceStep(peak / 2);
+    ax[kind] = { step, max: step * Math.max(1, Math.ceil(peak / step - 1e-9)) };
+  }
+  const X = deg => x0 + (x1 - x0) * deg / 360;
+  const Y = (v, kind) => mid - v / ax[kind].max * (ph / 2);
+
+  const g = [];
+  // grid: every 45° vertically, axis steps horizontally (from the voltage axis if there is one)
+  for (let d = 0; d <= 360; d += 45) g.push(`<line x1="${X(d)}" y1="${top}" x2="${X(d)}" y2="${top + ph}" stroke="${T.grid}"/>`);
+  const main = ax.U ? 'U' : 'I';
+  for (let v = -ax[main].max; v <= ax[main].max + 1e-9; v += ax[main].step) {
+    g.push(`<line x1="${x0}" y1="${Y(v, main)}" x2="${x1}" y2="${Y(v, main)}" stroke="${T.grid}"/>`);
+  }
+  g.push(`<line x1="${x0}" y1="${mid}" x2="${x1}" y2="${mid}" stroke="${T.axis}" stroke-width="1.2"/>`);
+  for (let d = 90; d <= 360; d += 90) g.push(text(X(d), top + ph + 18, `${d}°`, T.muted, 12 + fs, 'middle'));
+  g.push(text(x1 + 40, top + ph + 18, 'ωt', T.text, 14 + fs, 'middle'));
+  // y axes with tick labels: U left, I right
+  for (const [kind, x, anchor, dx] of [['U', x0, 'end', -6], ['I', x1, 'start', 6]]) {
+    if (!ax[kind]) continue;
+    const col = T[kind + 't'];
+    g.push(`<line x1="${x}" y1="${top - 8}" x2="${x}" y2="${top + ph}" stroke="${col}" stroke-width="1.2"/>`);
+    for (let v = -ax[kind].max; v <= ax[kind].max + 1e-9; v += ax[kind].step) {
+      g.push(`<line x1="${x - 3}" y1="${Y(v, kind)}" x2="${x + 3}" y2="${Y(v, kind)}" stroke="${col}"/>`);
+      g.push(text(x + dx, Y(v, kind), f(Math.abs(v) < 1e-9 ? 0 : v), col, 11 + fs, anchor, 'dominant-baseline="middle"'));
+    }
+    g.push(text(x, top - 14, `${sym(kind.toLowerCase(), '', false)} in ${UNIT[kind]}`, col, 13 + fs, 'middle'));
+  }
+
+  // curves (voltages and currents numbered separately for their dash pattern)
+  const count = { U: 0, I: 0 };
+  const legend = [];
+  const order = o.top === 'U' ? ['I', 'U'] : ['U', 'I'];   // same layer order as the phasor diagram
+  for (const kind of order) {
+    for (const c of curves.filter(q => q.kind === kind)) {
+      const dash = o.bw && kind === 'I' && !c.tot ? '7 4' : TIME_DASH[count[kind]++ % TIME_DASH.length];
+      const col = c.tot ? T[kind + 't'] : T[kind], w = c.tot ? 2.4 : 1.8;
+      const A = Math.SQRT2 * Phasor.mag(c.z), phi = Phasor.arg(c.z) * Math.PI / 180;
+      const pts = [];
+      for (let d = 0; d <= 360; d += 2) pts.push(`${X(d).toFixed(1)},${Y(A * Math.sin(d * Math.PI / 180 + phi), kind).toFixed(1)}`);
+      g.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
+      const { main: m, sub } = Phasor.splitName(c.name);
+      legend.push({ kind, col, w, dash, html: sym(Phasor.esc(m.toLowerCase()), Phasor.esc(sub), false) + '(t)' });
+    }
+  }
+  // legend below the plot, several entries per row
+  legend.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'U' ? -1 : 1));   // stable: voltages first
+  const perRow = 5, ly0 = top + ph + 44;
+  legend.forEach((e, i) => {
+    const x = x0 + (i % perRow) * ((x1 - x0) / perRow), y = ly0 + Math.floor(i / perRow) * 24;
+    g.push(`<line x1="${x}" y1="${y}" x2="${x + 28}" y2="${y}" stroke="${e.col}" stroke-width="${e.w}"${e.dash ? ` stroke-dasharray="${e.dash}"` : ''}/>`);
+    g.push(text(x + 34, y, e.html, e.col, 13 + fs, 'start', 'dominant-baseline="middle"'));
+  });
+  const H = ly0 + Math.ceil(legend.length / perRow) * 24 + 4;
+  g.push(text(W - 10, H - 6, 'x(t) = √2 · X · sin(ωt + φ)', T.muted, 11 + fs, 'end'));
+
+  const cm = v => (v / PX_PER_CM).toFixed(3) + 'cm';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cm(W)}" height="${cm(H)}" viewBox="0 0 ${W} ${H}" data-px-w="${W}" data-px-h="${H}">` +
+    (o.bg !== 'none' ? `<rect width="${W}" height="${H}" fill="${T.bg}"/>` : '') + g.join('') + '</svg>';
+}
+
+function draw(list, R, lay, res, o) {
+  TEXMAP.clear();
+  ST = o.report ? { font: SERIF, italic: true, ul: true, weight: 400 } : { font: SANS, italic: false, ul: false, weight: 600 };
+  T = THEMES[o.theme] || THEMES.light;
+  // The dark themes use light line colors that vanish on white, so a white background uses the light palette.
+  if (o.bg === 'white') T = { ...THEMES.light, bg: '#ffffff' };
+  if (o.bw) T = BW;
+  const fs = o.report ? 2 : 0;                                       // serif fonts look smaller
+  const dashFor = p => (p.isCopy ? '2 5' : o.bw && p.kind === 'I' ? '7 4' : null);
+  const totDash = kind => (o.bw && kind === 'I' ? '7 4' : null);
+  const f = Phasor.fmt, gs = PX_PER_CM;
+  const visible = { U: o.showU, I: o.showI };
+  const ok = p => R.vals.get(p.id).status === 'ok';
+  const zOf = p => R.vals.get(p.id).z;
+
+  // What is drawn. SVG paints in document order, so the kind chosen as top layer is drawn last.
+  const layer = kind => (kind === o.top ? 1 : 0);
+  const parts = (o.showParts || !o.addition ? list.filter(p => ok(p) && visible[p.kind]) : [])
+    .sort((a, b) => layer(a.kind) - layer(b.kind));   // stable: keeps the list order within a kind
+  const totals = (o.addition ? ['U', 'I'].filter(k => visible[k] && Phasor.mag(res[k]) > Phasor.EPS) : [])
+    .sort((a, b) => layer(a) - layer(b));
+
+  // Scale per kind: manual V/cm or A/cm, otherwise the largest phasor fits into about 7 cm.
+  const step = {}, kpx = {};
+  for (const kind of ['U', 'I']) {
+    const manual = Phasor.parseNum(o.scale[kind]);
+    if (Number.isFinite(manual) && manual > 0) {
+      step[kind] = manual;
+    } else {
+      let m = 0;
+      for (const p of parts.filter(p => p.kind === kind)) {
+        const s = lay.start.get(p.id);
+        m = Math.max(m, Phasor.mag(s), Phasor.mag(Phasor.add(s, zOf(p))));
+      }
+      if (totals.includes(kind)) m = Math.max(m, Phasor.mag(res[kind]));
+      step[kind] = Phasor.niceStep(m / 7);
+    }
+    kpx[kind] = gs / step[kind];   // pixels per volt / ampere
+  }
+  // Drawing coordinates: origin at (0, 0), SVG y axis points down.
+  const px = (z, kind) => [z.re * kpx[kind], -z.im * kpx[kind]];
+
+  // ---- content (collect points for the frame) ----
+  const c = [], pts = [[0, 0]];
+  GEOM = { parts: [], kpx };
+  for (const p of parts) {
+    const from = lay.start.get(p.id), to = Phasor.add(from, zOf(p));
+    const [x1, y1] = px(from, p.kind), [x2, y2] = px(to, p.kind);
+    // The arrow can be dragged to a new start point. A wide invisible line makes it easy to grab.
+    c.push(`<g data-drag="ph:${p.id}" style="cursor:grab;touch-action:none">` +
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-opacity="0" stroke-width="14"/>` +
+      (state.sel.has(p.id) ? `<line class="ui-only" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="10" stroke-linecap="round"/>` : '') +
+      arrow(x1, y1, x2, y2, T[p.kind], p.isCopy ? 1.6 : o.bw ? 1.6 : 2.2, dashFor(p)) + '</g>');
+    GEOM.parts.push({ id: p.id, kind: p.kind, x1, y1, x2, y2 });
+    pts.push([x1, y1], [x2, y2]);
+    const L = Math.hypot(x2 - x1, y2 - y1);
+    if (L > 1) {   // default label position: middle of the arrow, shifted to its left
+      const d = off('lbl:' + p.id);
+      const lx = (x1 + x2) / 2 - (y2 - y1) / L * 14 + d.x, ly = (y1 + y2) / 2 + (x2 - x1) / L * 14 + d.y;
+      c.push(draggable('lbl:' + p.id, label(lx, ly, nameSym(shownName(p)), T[p.kind], 14 + fs)));
+      pts.push([lx, ly]);
+    }
+  }
+
+  if (o.addition && o.showPhi && visible.U && visible.I && res.phi !== null && Math.abs(res.phi) > 0.5) {
+    const r = 48, aI = Phasor.arg(res.I) * Math.PI / 180, aU = aI + res.phi * Math.PI / 180;
+    const sx = r * Math.cos(aI), sy = -r * Math.sin(aI), ex = r * Math.cos(aU), ey = -r * Math.sin(aU);
+    const sweep = res.phi > 0 ? 0 : 1;   // math-positive = counter-clockwise on screen
+    c.push(`<path data-arc="0,0,${r},${Phasor.arg(res.I)},${Phasor.arg(res.I) + res.phi}" d="M ${sx} ${sy} A ${r} ${r} 0 0 ${sweep} ${ex} ${ey}" fill="none" stroke="${T.text}" stroke-width="1.4"/>`);
+    const am = (aI + aU) / 2, d = off('phi');
+    const lx = (r + 14) * Math.cos(am) + d.x, ly = -(r + 14) * Math.sin(am) + d.y;
+    c.push(draggable('phi', label(lx, ly, sym('φ', '', false), T.text, 15 + fs)));
+    pts.push([sx, sy], [ex, ey], [lx, ly]);
+  }
+
+  for (const kind of totals) {
+    const [x2, y2] = px(res[kind], kind);
+    c.push(arrow(0, 0, x2, y2, T[kind + 't'], 3.6, totDash(kind)));
+    const L = Math.hypot(x2, y2), d = off('tot:' + kind);
+    const lx = x2 + x2 / L * 22 + d.x, ly = y2 + y2 / L * 16 + d.y;
+    c.push(draggable('tot:' + kind, label(lx, ly, sym(kind, 'ges'), T[kind + 't'], 16 + fs)));
+    pts.push([x2, y2], [lx, ly]);
+  }
+
+  // Auxiliary constructions on top: angle arcs and ΔU/δU components (green)
+  const auxDash = o.bw ? '4 3' : null;
+  for (const x of res.aux) {
+    if (x.msg) continue;
+    const key = 'aux:' + x.a.id;
+    if (x.a.type === 'angle') {
+      if (!visible[x.A.kind] || !visible[x.B.kind]) continue;
+      // Arc around the start point of the "von" phasor, from its direction to the "nach" direction
+      const [cx0, cy0] = px(x.A.s, x.A.kind);
+      const r = (Phasor.parseNum(x.a.radius) > 0 ? Phasor.parseNum(x.a.radius) : 2) * gs;
+      const aA = Phasor.arg(x.A.z) * Math.PI / 180, aB = aA + x.angle * Math.PI / 180;
+      const sx = cx0 + r * Math.cos(aA), sy = cy0 - r * Math.sin(aA), ex = cx0 + r * Math.cos(aB), ey = cy0 - r * Math.sin(aB);
+      if (Math.abs(x.angle) > 0.2) {
+        c.push(`<path data-arc="${cx0},${cy0},${r},${Phasor.arg(x.A.z)},${Phasor.arg(x.A.z) + x.angle}" d="M ${sx} ${sy} A ${r} ${r} 0 0 ${x.angle > 0 ? 0 : 1} ${ex} ${ey}" fill="none" stroke="${T.aux}" stroke-width="1.5"/>`);
+      }
+      const am = (aA + aB) / 2, d = off(key);
+      const lx = cx0 + (r + 14) * Math.cos(am) + d.x, ly = cy0 - (r + 14) * Math.sin(am) + d.y;
+      c.push(draggable(key, label(lx, ly, auxSym(x.a.label), T.aux, 15 + fs)));
+      pts.push([sx, sy], [ex, ey], [lx, ly]);
+    } else {
+      const k = x.A.kind;
+      if (!visible[k]) continue;
+      // right triangle: tip of A -> along the direction of A (ΔU) -> across to the tip of B (δU)
+      const [ax, ay] = px(x.tipA, k), [bx, by] = px(x.corner, k), [qx, qy] = px(x.tipB, k);
+      c.push(arrow(ax, ay, bx, by, T.aux, 1.8, auxDash), arrow(bx, by, qx, qy, T.aux, 1.8, auxDash));
+      const seg = [[ax, ay, bx, by, x.a.label, key], [bx, by, qx, qy, x.a.label2, key + ':2']];
+      for (const [p1x, p1y, p2x, p2y, text, kk] of seg) {
+        const L = Math.hypot(p2x - p1x, p2y - p1y);
+        if (L < 1) continue;
+        const d = off(kk);
+        const lx = (p1x + p2x) / 2 - (p2y - p1y) / L * 14 + d.x, ly = (p1y + p2y) / 2 + (p2x - p1x) / L * 14 + d.y;
+        c.push(draggable(kk, label(lx, ly, auxSym(text), T.aux, 14 + fs)));
+        pts.push([lx, ly]);
+      }
+      pts.push([ax, ay], [bx, by], [qx, qy]);
+    }
+  }
+
+  // ---- frame (viewBox) ----
+  const m = 30;
+  let x0 = Math.min(...pts.map(p => p[0])) - m, x1 = Math.max(...pts.map(p => p[0])) + m;
+  let y0 = Math.min(...pts.map(p => p[1])) - m, y1 = Math.max(...pts.map(p => p[1])) + m;
+  // With axes the frame is symmetric around the origin, in whole cm, at least 4 cm in each direction.
+  const symmetric = () => {
+    const hx = Math.ceil(Math.max(4 * gs, -x0, x1) / gs) * gs, hy = Math.ceil(Math.max(4 * gs, -y0, y1) / gs) * gs;
+    [x0, x1, y0, y1] = [-hx, hx, -hy, hy];
+  };
+  if (o.showAxes) symmetric();
+
+  // Scale legend "1 cm ≙ …", draggable
+  const rows = ['U', 'I'].filter(kind => visible[kind] && list.some(p => p.kind === kind));
+  let box = null;
+  if (o.showLegend && rows.length) {
+    box = { w: 200, h: rows.length * 22 + 8 };
+    const d = off('legend');
+    // default corner: bottom left; with the three-phase star bottom right, because L2 points to the bottom left
+    box.x = (o.axes === 'star' ? x1 - box.w - 10 : o.showAxes ? x0 + 20 : x0 + 6) + d.x;
+    box.y = (o.showAxes ? y1 - box.h - 16 : y1 + 4) + d.y;
+    x0 = Math.min(x0, box.x - 16); y0 = Math.min(y0, box.y - 14);
+    x1 = Math.max(x1, box.x + box.w + 6); y1 = Math.max(y1, box.y + box.h + 6);
+    if (o.showAxes) symmetric();
+  }
+
+  let vx = x0, vy = y0, vw = x1 - x0;
+  const vh = y1 - y0;
+  // Footer with results, so the exported image can stand on its own.
+  // Each entry: [html, color, font size, weight]
+  const fl = [];
+  if (o.showFooter) {
+    const polar = (z, unit) => `${f(Phasor.mag(z))} ${unit} ∠ ${f(Phasor.arg(z), 2)}°  =  (${Phasor.fmtRect(z)}) ${unit}`;
+    const phi = sb => sym('φ', sb, false);
+    if (o.addition) {
+      fl.push([`${sym('U', 'ges')} = ${polar(res.U, 'V')}`, T.Ut, 15, ST.weight]);
+      fl.push([`${sym('I', 'ges')} = ${polar(res.I, 'A')}`, T.It, 15, ST.weight]);
+      if (res.phi !== null) {
+        fl.push([`${phi()} = ${phi('u')} − ${phi('i')} = ${f(res.phi, 2)}°  ·  cos ${phi()} = ${f(res.cosPhi, 3)} (${character(res.phi)})`, T.text, 14, 400]);
+      }
+    }
+    const P = sym('P', '', false), Q = sym('Q', '', false), S = sym('S', '', false);
+    for (const st of res.pw.strands) {
+      fl.push([`${st.label}:  ${P} = ${f(st.S.re, 1)} W  ·  ${Q} = ${f(st.S.im, 1)} var  ·  ${S} = ${f(Phasor.mag(st.S), 1)} VA  ·  ` +
+        `cos ${phi()} = ${st.cosPhi === null ? '–' : f(st.cosPhi, 3)}`, T.text, 13, 400]);
+    }
+    if (res.pw.strands.length > 1) {
+      const t = res.pw.total;
+      fl.push([`Σ:  ${P} = ${f(t.re, 1)} W  ·  ${Q} = ${f(t.im, 1)} var  ·  ${S} = ${f(Phasor.mag(t), 1)} VA`, T.text, 14, ST.weight]);
+    }
+    for (const x of res.aux) {
+      if (x.msg) continue;
+      fl.push([x.a.type === 'angle'
+        ? `${auxSym(x.a.label)} = ${f(x.angle, 2)}°`
+        : `${auxSym(x.a.label)} = ${f(x.along)} ${UNIT[x.A.kind]}  ·  ${auxSym(x.a.label2)} = ${f(x.across)} ${UNIT[x.A.kind]}`, T.aux, 14, 400]);
+    }
+    fl.push([`Maßstab: 1 cm ≙ ${f(step.U)} V bzw. ${f(step.I)} A`, T.muted, 13, 400]);
+  }
+  // The footer text needs about 620 px; widen a narrow frame symmetrically.
+  const fh = fl.length ? 14 + fl.length * 26 : 0;
+  if (fh && vw < 620) { vx -= (620 - vw) / 2; vw = 620; }
+  const H = vh + fh;
+
+  // ---- assemble ----
+  const cm = v => (v / gs).toFixed(3) + 'cm';
+  const s = [];
+  // width/height in cm give the SVG its real size in Word/LaTeX/Inkscape; data-px-* is used for the PNG export.
+  s.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${cm(vw)}" height="${cm(H)}" viewBox="${vx} ${vy} ${vw} ${H}" data-px-w="${vw}" data-px-h="${H}">`);
+  s.push(`<defs><clipPath id="area"><rect x="${vx}" y="${vy}" width="${vw}" height="${vh}"/></clipPath></defs>`);
+  if (o.bg !== 'none') s.push(`<rect x="${vx}" y="${vy}" width="${vw}" height="${H}" fill="${T.bg}"/>`);
+
+  // Grid, aligned to the origin, 1 cm spacing
+  const g = [];
+  if (o.grid === 'cart') {
+    for (let k = Math.ceil(vx / gs); k <= Math.floor((vx + vw) / gs); k++) {
+      g.push(`<line x1="${k * gs}" y1="${vy}" x2="${k * gs}" y2="${vy + vh}"/>`);
+    }
+    for (let k = Math.ceil(vy / gs); k <= Math.floor((vy + vh) / gs); k++) {
+      g.push(`<line x1="${vx}" y1="${k * gs}" x2="${vx + vw}" y2="${k * gs}"/>`);
+    }
+  } else if (o.grid === 'polar') {
+    // rings every 1 cm, rays every 30°, up to the farthest frame corner
+    const rMax = Math.max(...[[vx, vy], [vx + vw, vy], [vx, vy + vh], [vx + vw, vy + vh]].map(([x, y]) => Math.hypot(x, y)));
+    for (let r = gs; r <= rMax; r += gs) g.push(`<circle cx="0" cy="0" r="${r}" fill="none"/>`);
+    for (let a = 0; a < 360; a += 30) {
+      const t = a * Math.PI / 180;
+      g.push(`<line x1="0" y1="0" x2="${rMax * Math.cos(t)}" y2="${-rMax * Math.sin(t)}"/>`);
+    }
+  }
+  if (g.length) s.push(`<g clip-path="url(#area)" stroke="${T.grid}" stroke-width="1">${g.join('')}</g>`);
+
+  // Three-phase star: axes L1, L2, L3 at 120° spacing. L1 follows the angle of U1 (0° if U1 is missing),
+  // L2 lags by 120°, L3 by 240° (phase sequence L1-L2-L3).
+  if (o.axes === 'star') {
+    const u1 = R.byName.U1 && R.vals.get(R.byName.U1.id);
+    const ref = u1 && u1.status === 'ok' ? Phasor.arg(u1.z) : 0;
+    ['L1', 'L2', 'L3'].forEach((nm, i) => {
+      const a = (ref - i * 120) * Math.PI / 180, dx = Math.cos(a), dy = -Math.sin(a);
+      // ray from the origin to the frame edge
+      const tx = dx > 1e-9 ? (vx + vw - 8) / dx : dx < -1e-9 ? (vx + 8) / dx : Infinity;
+      const ty = dy > 1e-9 ? (vy + vh - 8) / dy : dy < -1e-9 ? (vy + 8) / dy : Infinity;
+      const t = Math.min(tx, ty);
+      s.push(arrow(0, 0, dx * t, dy * t, T.axis, 1.2, '10 4 2 4'));
+      s.push(label(dx * (t - 22) - dy * 14, dy * (t - 22) + dx * 14, nm, T.axis, 14 + fs));
+    });
+  }
+  if (o.axes === 'cart') {
+    s.push(arrow(vx + 6, 0, vx + vw - 6, 0, T.axis, 1.3));
+    s.push(arrow(0, vy + vh - 6, 0, vy + 6, T.axis, 1.3));
+    s.push(text(vx + vw - 12, -12, 'Re', T.axis, 14 + fs, 'end'));
+    s.push(text(10, vy + 20, 'Im', T.axis, 14 + fs));
+
+    // Axis scale: a tick per cm, numbers every 2 cm. U numbers above / left, I numbers below / right.
+    if (o.showScale && o.axes === 'cart') {
+      const num = (x, y, v, col, anchor) => text(x, y, f(v).replace('-', '−'), col, 11 + fs, anchor, 'dominant-baseline="middle"');
+      const tick = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${T.axis}" stroke-width="1.2"/>`;
+      for (let k = Math.ceil((vx + 12) / gs); k <= Math.floor((vx + vw - 30) / gs); k++) {
+        if (k === 0) continue;
+        s.push(tick(k * gs, -4, k * gs, 4));
+        if (k % 2) continue;
+        if (visible.U) s.push(num(k * gs, -13, k * step.U, T.Ut, 'middle'));
+        if (visible.I) s.push(num(k * gs, 14, k * step.I, T.It, 'middle'));
+      }
+      for (let k = Math.ceil((vy + 30) / gs); k <= Math.floor((vy + vh - 12) / gs); k++) {
+        if (k === 0) continue;
+        s.push(tick(-4, k * gs, 4, k * gs));
+        if (k % 2) continue;
+        if (visible.U) s.push(num(-8, k * gs, -k * step.U, T.Ut, 'end'));
+        if (visible.I) s.push(num(8, k * gs, -k * step.I, T.It, 'start'));
+      }
+      const hint = kind => (o.bw ? (kind === 'U' ? ' (oben / links)' : ' (unten / rechts)') : '');
+      if (visible.U) s.push(text(vx + 14, vy + 22, `${sym('U', '', false)} in V${hint('U')}`, T.Ut, 13 + fs));
+      if (visible.I) s.push(text(vx + 14, vy + 40, `${sym('I', '', false)} in A${hint('I')}`, T.It, 13 + fs));
+    }
+  }
+
+  // Line style legend for black/white when the scale legend is off (the scale legend shows line styles itself).
+  if (o.bw && !box) {
+    const x = vx + vw - 150, y = vy + 22;
+    s.push(`<line x1="${x}" y1="${y}" x2="${x + 36}" y2="${y}" stroke="#000" stroke-width="2"/>`);
+    s.push(`<line x1="${x}" y1="${y + 18}" x2="${x + 36}" y2="${y + 18}" stroke="#000" stroke-width="2" stroke-dasharray="7 4"/>`);
+    s.push(text(x + 44, y, 'Spannung', '#000', 13 + fs, 'start', 'dominant-baseline="middle"'));
+    s.push(text(x + 44, y + 18, 'Strom', '#000', 13 + fs, 'start', 'dominant-baseline="middle"'));
+  }
+
+  s.push(...c);
+
+  if (box) {
+    let b = `<g transform="translate(${box.x},${box.y})">`;
+    // invisible rect so the whole box (not just the strokes) can be grabbed
+    b += `<rect x="-6" y="-4" width="${box.w}" height="${box.h}" fill="#fff" fill-opacity="0"/>`;
+    rows.forEach((kind, r) => {
+      const y = 10 + r * 22, col = T[kind + 't'], d = totDash(kind);
+      // the sample line is exactly 1 cm long and uses the line style of its kind
+      b += `<line x1="0" y1="${y}" x2="${gs}" y2="${y}" stroke="${col}" stroke-width="2"${d ? ` stroke-dasharray="${d}"` : ''}/>`;
+      b += `<line x1="0" y1="${y - 5}" x2="0" y2="${y + 5}" stroke="${col}" stroke-width="1.5"/>`;
+      b += `<line x1="${gs}" y1="${y - 5}" x2="${gs}" y2="${y + 5}" stroke="${col}" stroke-width="1.5"/>`;
+      b += text(gs + 10, y, `${sym(kind, '', false)}: 1 cm ≙ ${f(step[kind])} ${UNIT[kind]}`, col, 13 + fs, 'start', 'dominant-baseline="middle"');
+    });
+    s.push(draggable('legend', b + '</g>'));
+  }
+
+  // Optional footer with results, so the exported image can stand on its own
+  if (fh) {
+    const fy = vy + vh;
+    s.push(`<line x1="${vx}" y1="${fy}" x2="${vx + vw}" y2="${fy}" stroke="${T.rule}"/>`);
+    fl.forEach(([html, col, size, weight], i) => s.push(
+      `<text x="${vx + 16}" y="${fy + 26 + i * 26}" fill="${col}" font-size="${size + fs}" font-weight="${weight}" font-family='${ST.font}' xml:space="preserve"${texAttr(html)}>${html}</text>`));
+  }
+
+  // marker that shows the snap target while a phasor is dragged
+  s.push('<circle id="snapMark" r="8" fill="none" stroke="#f59e0b" stroke-width="2.5" visibility="hidden"/>');
+  s.push('</svg>');
+  return s.join('\n');
+}
+
+// ---------- moving phasors ----------
+
+let GEOM = { parts: [], kpx: {} };   // drawn phasors in SVG coordinates, filled by draw()
+const SNAP = 14;                     // snap radius in SVG units (≈ 3.5 mm)
+
+// Nearest snap point for a new start point (x, y): the origin or the tip of another phasor of the same kind.
+// Phasors that (directly or indirectly) hang on the dragged one are skipped, that would be a loop.
+// True if phasor q hangs (directly or through other phasors) on the tip of a phasor in the set.
+function hangsOnAny(q, set) {
+  for (let cur = byId(q), n = 0; cur && cur.start && n < 50; cur = byId(cur.start), n++) if (set.has(cur.start)) return true;
+  return false;
+}
+
+// group = all phasors that move together; none of them is a valid snap target.
+function snapTarget(id, x, y, group = new Set([id])) {
+  const me = GEOM.parts.find(g => g.id === id);
+  const cands = [{ x: 0, y: 0, target: 'origin' }].concat(GEOM.parts
+    .filter(g => g.kind === me.kind && !group.has(g.id) && !hangsOnAny(g.id, group))
+    .map(g => ({ x: g.x2, y: g.y2, target: g.id })));
+  let best = null, bd = SNAP;
+  for (const c of cands) {
+    const dist = Math.hypot(c.x - x, c.y - y);
+    if (dist < bd) { bd = dist; best = c; }
+  }
+  return best;
+}
+
+// Drop a phasor that was dragged by (dx, dy) SVG units.
+function placePhasor(id, dx, dy) {
+  const me = GEOM.parts.find(g => g.id === id), p = byId(id);
+  if (!me || !p) return;
+  const x = me.x1 + dx, y = me.y1 + dy, t = snapTarget(id, x, y);
+  if (t && t.target === 'origin') { p.start = null; p.pos = { re: 0, im: 0 }; }
+  else if (t) { p.start = t.target; p.pos = null; }          // hangs on the tip, follows value changes
+  else { const k = GEOM.kpx[p.kind]; p.start = null; p.pos = { re: x / k, im: -y / k }; }
+  renderList(p.kind);
+}
+
+// Drop a group of selected phasors that was dragged by (dx, dy) SVG units at phasor dragId.
+// The dragged phasor may snap; then the whole group is shifted by the same amount.
+// Phasors hanging on another group member keep hanging on it, all others get a fixed start point,
+// so the group keeps its shape and only its place in the diagram changes.
+function placeGroup(dragId, dx, dy, group) {
+  const me = GEOM.parts.find(g => g.id === dragId);
+  if (!me) return;
+  const t = snapTarget(dragId, me.x1 + dx, me.y1 + dy, group);
+  if (t) { dx = t.x - me.x1; dy = t.y - me.y1; }
+  for (const id of group) {
+    const g = GEOM.parts.find(q => q.id === id), p = byId(id);
+    if (!g || !p) continue;
+    if (p.start && group.has(p.start)) continue;
+    if (id === dragId && t && t.target !== 'origin') { p.start = t.target; p.pos = null; continue; }
+    const k = GEOM.kpx[p.kind];
+    p.start = null;
+    p.pos = { re: (g.x1 + dx) / k, im: -(g.y1 + dy) / k };
+  }
+  renderList('U');
+  renderList('I');
+}
+
+function toggleSelect(id) {
+  if (state.sel.has(id)) state.sel.delete(id); else state.sel.add(id);
+}
+
+function character(phi) {
+  if (Math.abs(phi) < 0.01) return 'ohmsch';
+  return phi > 0 ? 'induktiv' : 'kapazitiv';
+}
+
+// ---------- results panel ----------
+
+function renderResults(list, R, res, n) {
+  const f = Phasor.fmt, esc = Phasor.esc;
+  const polar = (z, unit) => `${f(Phasor.mag(z))} ${unit} ∠ ${f(Phasor.arg(z), 2)}°`;
+  const kv = (k, v) => `<div class="kv"><span class="k">${k}</span><span>${v}</span></div>`;
+  let h = kv('U<sub>ges</sub>', `${polar(res.U, 'V')} = (${Phasor.fmtRect(res.U)}) V`) +
+    kv('I<sub>ges</sub>', `${polar(res.I, 'A')} = (${Phasor.fmtRect(res.I)}) A`) +
+    `<div class="note">Summe der Zeiger mit Haken „in Summe“ (${n.nU} Spannungen, ${n.nI} Ströme).</div>`;
+  if (res.phi !== null) {
+    h += kv('φ', `${f(res.phi, 2)}° (${character(res.phi)}), cos φ = ${f(res.cosPhi, 3)}`) +
+      kv('Z', `${polar(res.Z, 'Ω')}<br>R = ${f(res.Z.re)} Ω, X = ${f(res.Z.im)} Ω`) +
+      kv('S', `${f(Phasor.mag(res.S))} VA`) + kv('P', `${f(res.S.re)} W`) + kv('Q', `${f(res.S.im)} var`) +
+      `<div class="note">Z = U<sub>ges</sub>/I<sub>ges</sub>, S = U<sub>ges</sub>·I<sub>ges</sub>*. Leistungen gelten für Effektivwerte.</div>`;
+  }
+
+  // Three-phase overview
+  const names = ['U1', 'U2', 'U3', 'U12', 'U23', 'U31', 'I1', 'I2', 'I3', 'I12', 'I23', 'I31']
+    .filter(nm => R.byName[nm] && R.vals.get(R.byName[nm].id).status === 'ok');
+  if (names.length) {
+    h += '<h3>Drehstrom</h3>';
+    for (const nm of names) {
+      const p = R.byName[nm], z = R.vals.get(p.id).z;
+      h += kv(esc(Phasor.pretty(p.name)), `${polar(z, UNIT[p.kind])}${Phasor.canAuto(p) && p.auto ? ' <span class="k">(berechnet)</span>' : ''}`);
+    }
+  }
+  const nI = R.byName.IN && R.vals.get(R.byName.IN.id);
+  if (nI && nI.status === 'ok') h += kv('I<sub>N</sub>', `${polar(nI.z, 'A')}${R.byName.IN.auto ? ' <span class="k">(= I₁ + I₂ + I₃)</span>' : ''}`);
+
+  if (res.pw.strands.length) {
+    h += '<h3>Leistung pro Strang (S = U·I*)</h3>';
+    for (const st of res.pw.strands) {
+      h += kv(st.label, `P =${f(st.S.re)} W, Q = ${f(st.S.im)} var, S = ${f(Phasor.mag(st.S))} VA` +
+        (st.phi === null ? '' : `<br>φ = ${f(st.phi, 2)}°, cos φ = ${f(st.cosPhi, 3)} (${character(st.phi)})`));
+    }
+    const t = res.pw.total;
+    h += kv('Σ', `<b>P = ${f(t.re)} W, Q = ${f(t.im)} var, S = ${f(Phasor.mag(t))} VA</b>`);
+    h += res.pw.delta
+      ? '<div class="note">Dreieck: Außenleiterspannung U<sub>12</sub> mal Strangstrom I<sub>12</sub> usw., Effektivwerte.</div>'
+      : '<div class="note">Stern: Strangspannung U<sub>k</sub> (gegen N) mal Leiterstrom I<sub>k</sub>, Effektivwerte.</div>';
+  }
+  const auxOk = res.aux.filter(x => !x.msg);
+  if (auxOk.length) {
+    h += '<h3>Hilfskonstruktionen</h3>';
+    for (const x of auxOk) {
+      const html = n => { const i = n.indexOf('_'); return i > 0 ? `${esc(n.slice(0, i))}<sub>${esc(n.slice(i + 1))}</sub>` : esc(n); };
+      const from = html(refName(x.a.a)), to = html(refName(x.a.b));
+      if (x.a.type === 'angle') {
+        h += kv(esc(x.a.label), `${f(x.angle, 2)}° <span class="k">(von ${from} nach ${to})</span>`);
+      } else {
+        const u = UNIT[x.A.kind];
+        h += kv(esc(x.a.label), `${f(x.along)} ${u} <span class="k">(längs zu ${from})</span>`) +
+          kv(esc(x.a.label2), `${f(x.across)} ${u} <span class="k">(quer)</span>`) +
+          `<div class="note">${to} − ${from} = ${f(Phasor.mag(x.d))} ${u} ∠ ${f(Phasor.arg(x.d), 2)}°</div>`;
+      }
+    }
+  }
+  for (const w of R.warnings) h += `<div class="warn">⚠ ${esc(w)}</div>`;
+  for (const p of list) {
+    const v = R.vals.get(p.id);
+    if (v.status === 'unresolvable') h += `<div class="warn">⚠ ${esc(Phasor.pretty(shownName(p)))}${p.isCopy ? ' (Kopie)' : ''}: ${esc(v.msg)}</div>`;
+  }
+  $('results').innerHTML = h;
+}
+
+// ---------- main loop ----------
+
+function opts() {
+  return {
+    addition: $('addition').checked,
+    showParts: $('showParts').checked,
+    showPhi: $('showPhi').checked,
+    scale: { U: $('scaleU').value, I: $('scaleI').value },
+    showLegend: $('showLegend').checked,
+    axes: $('axes').value,
+    showAxes: $('axes').value !== 'none',
+    showScale: $('showScale').checked,
+    grid: $('grid').value,
+    theme: $('theme').value,
+    bg: $('bgMode').value,
+    showFooter: $('showFooter').checked,
+    report: $('report').checked,
+    bw: $('bw').checked,
+    top: $('top').value,
+    timePlot: $('timePlot').value,
+    showU: $('toggleU').getAttribute('aria-pressed') === 'true',
+    showI: $('toggleI').getAttribute('aria-pressed') === 'true',
+  };
+}
+
+function update() {
+  const o = opts();
+  $('showScale').disabled = o.axes !== 'cart';
+  $('showParts').disabled = !o.addition;   // without addition the individual phasors are the diagram
+  const R = Phasor.resolve(state.list);
+  lastR = R;
+  const lay = Phasor.layout(state.list, R, o.addition);
+  const n = Phasor.sums(state.list, R);
+  const res = Phasor.analyzeZ(n.U, n.I);
+  res.pw = Phasor.strandPowers(R);
+  res.aux = auxResults(R, lay, res, o);
+  refreshCards(R);
+  // rebuild construction cards (phasor names or the sum option may have changed), but not while typing in one
+  if (!$('list-aux').contains(document.activeElement)) renderAux();
+  refreshAux(res.aux);
+  // forget deleted phasors, then show the selection in the toolbar and on the cards
+  for (const id of state.sel) if (!byId(id)) state.sel.delete(id);
+  $('clearSel').hidden = state.sel.size === 0;
+  $('clearSel').textContent = `Auswahl aufheben (${state.sel.size})`;
+  document.querySelectorAll('.ph[data-id]').forEach(c => c.classList.toggle('selected', state.sel.has(c.dataset.id)));
+  lastDraw = { R, lay, res, o };
+  $('svgHost').innerHTML = draw(state.list, R, lay, res, o);
+  const shown = $('svgHost').querySelector('svg');
+  shown.style.setProperty('--ar', String(shown.dataset.pxW / shown.dataset.pxH));
+  const tp = drawTime(state.list, R, res, n, o);   // after draw(): uses its theme and text style
+  $('timeWrap').hidden = !tp;
+  $('timeHost').innerHTML = tp || '';
+  enableDrag();
+  renderResults(state.list, R, res, n);
+  recordSoon();
+}
+
+// Drag & drop for labels and the legend. Pointer events cover mouse, pen and touch.
+// getScreenCTM().inverse() converts screen pixels into SVG coordinates, so dragging works
+// no matter how large the SVG is displayed. While dragging only a transform changes;
+// the diagram is redrawn once on release.
+function enableDrag() {
+  const svg = document.querySelector('#svgHost svg');
+  if (!svg) return;
+  svg.addEventListener('pointerdown', e => {   // tap on empty space clears the selection
+    if (!e.target.closest('[data-drag]') && state.sel.size) { state.sel.clear(); update(); }
+  });
+  svg.querySelectorAll('[data-drag]').forEach(el => {
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch { /* synthetic events have no capturable pointer */ }
+      const inv = svg.getScreenCTM().inverse();
+      const toSvg = ev => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(inv);
+      const start = toSvg(e);
+      let d = { x: 0, y: 0 };
+      const key = el.dataset.drag, phId = key.startsWith('ph:') ? key.slice(3) : null;
+      const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+      // Dragging a selected phasor moves the whole selection; its arrows and labels move along while dragging.
+      const group = phId && state.sel.has(phId) && state.sel.size > 1 ? new Set(state.sel) : phId ? new Set([phId]) : null;
+      const moving = group && group.size > 1
+        ? [...group].flatMap(id => [...svg.querySelectorAll(`[data-drag="ph:${id}"], [data-drag="lbl:${id}"]`)])
+        : [el];
+      const mark = svg.querySelector('#snapMark');
+      const move = ev => {
+        const p = toSvg(ev);
+        d = { x: p.x - start.x, y: p.y - start.y };
+        for (const m of moving) m.setAttribute('transform', `translate(${d.x},${d.y})`);
+        if (phId) {   // show where the phasor would snap
+          const me = GEOM.parts.find(g => g.id === phId);
+          const t = me && snapTarget(phId, me.x1 + d.x, me.y1 + d.y, group);
+          mark.setAttribute('visibility', t ? 'visible' : 'hidden');
+          if (t) { mark.setAttribute('cx', t.x); mark.setAttribute('cy', t.y); }
+        }
+      };
+      const end = () => {
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', end);
+        el.removeEventListener('pointercancel', end);
+        if (Math.hypot(d.x, d.y) < 0.5) {   // a tap, not a drag
+          if (phId && (additive || state.selMode)) { toggleSelect(phId); update(); }
+          return;
+        }
+        if (phId && group.size > 1) {
+          placeGroup(phId, d.x, d.y, group);
+        } else if (phId) {
+          placePhasor(phId, d.x, d.y);
+        } else {
+          const o0 = off(key);
+          state.offsets[key] = { x: o0.x + d.x, y: o0.y + d.y };
+        }
+        update();
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
+    });
+  });
+}
+
+// ---------- export ----------
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// The exported image must not contain the selection highlight, so remove UI-only parts from a copy.
+function svgText(host = '#svgHost') {
+  const svg = document.querySelector(host + ' svg').cloneNode(true);
+  svg.querySelectorAll('.ui-only').forEach(el => el.remove());
+  svg.removeAttribute('style');   // preview sizing only
+  return new XMLSerializer().serializeToString(svg);
+}
+
+$('saveSvg').addEventListener('click', () =>
+  download(new Blob([svgText()], { type: 'image/svg+xml' }), 'zeigerdiagramm.svg'));
+
+// PNG: let the browser render the SVG into an <img>, paint it on a canvas, then save the canvas.
+// A pHYs chunk stores the resolution, so 1 cm in the diagram is also printed as 1 cm.
+function savePng(host, name) {
+  const svg = document.querySelector(host + ' svg');
+  const w = +svg.dataset.pxW, h = +svg.dataset.pxH;
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * PNG_SCALE);
+    canvas.height = Math.round(h * PNG_SCALE);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(async b => {
+      const png = new Uint8Array(await b.arrayBuffer());
+      const pxPerMeter = Math.round(PX_PER_CM * PNG_SCALE * 100);
+      download(new Blob([Phasor.pngWithPhys(png, pxPerMeter)], { type: 'image/png' }), name);
+    }, 'image/png');
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText(host));
+}
+$('savePng').addEventListener('click', () => savePng('#svgHost', 'zeigerdiagramm.png'));
+
+// ---- LaTeX/TikZ export ----
+// The diagram is drawn once more in the light palette without background, then every SVG element is
+// translated into a TikZ primitive (centimetres, y axis up) and Phasor.toTikz() writes the code.
+const PT_PER_PX = 72.27 / 2.54 / PX_PER_CM;   // SVG line width in px -> TeX points
+function hex6(c) {
+  const m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c || '');
+  if (m) return '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3];
+  return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#000000';
+}
+function dashOf(d) {
+  if (!d) return null;
+  const v = d.split(/[\s,]+/).map(Number);
+  return v.length >= 4 ? 'dashdot' : v[0] <= 2.5 ? 'dotted' : 'dashed';
+}
+function svgToScene(svg) {
+  const k = 1 / PX_PER_CM;
+  const out = [];
+  const clipRect = svg.querySelector('clipPath rect');
+  const walk = (node, tx, ty, inh, into) => {
+    for (const el of node.children) {
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'defs' || el.id === 'snapMark' || (el.getAttribute('class') || '').includes('ui-only')) continue;
+      const a = n => el.getAttribute(n);
+      const tr = /translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/.exec(a('transform') || '');
+      const x0 = tx + (tr ? +tr[1] : 0), y0 = ty + (tr ? +tr[2] : 0);
+      const P = (x, y) => [(+x + x0) * k, -(+y + y0) * k];
+      const stroke = a('stroke') || inh.stroke, width = +(a('stroke-width') || inh.width || 1);
+      if (tag === 'g') {
+        const sub = [];
+        walk(el, x0, y0, { stroke, width }, sub);
+        if (a('clip-path') && clipRect) {
+          const [cx, cy] = P(+clipRect.getAttribute('x'), +clipRect.getAttribute('y') + +clipRect.getAttribute('height'));
+          into.push({ t: 'scope', clip: { x: cx, y: cy, w: +clipRect.getAttribute('width') * k, h: +clipRect.getAttribute('height') * k }, items: sub });
+        } else into.push(...sub);
+      } else if (tag === 'line') {
+        if (a('stroke-opacity') === '0' || !stroke || stroke === 'none') continue;
+        let [x2, y2] = P(a('x2'), a('y2'));
+        const isArrow = (a('class') || '').split(' ').includes('arr');
+        if (isArrow && el.nextElementSibling) {   // the arrow head polygon holds the real tip
+          const tip = el.nextElementSibling.getAttribute('points').trim().split(/\s+/)[0].split(',');
+          [x2, y2] = P(tip[0], tip[1]);
+        }
+        const [x1, y1] = P(a('x1'), a('y1'));
+        into.push({ t: 'line', x1, y1, x2, y2, color: hex6(stroke), width: width * PT_PER_PX, dash: dashOf(a('stroke-dasharray')), arrow: isArrow });
+      } else if (tag === 'polygon') {
+        if ((a('class') || '').includes('arrhead')) continue;
+        const points = a('points').trim().split(/\s+/).map(q => P(...q.split(',')));
+        into.push({ t: 'poly', points, fill: hex6(a('fill')) });
+      } else if (tag === 'path' && a('data-arc')) {
+        const [cx, cy, r, a1, a2] = a('data-arc').split(',').map(Number);
+        const [X, Y] = P(cx, cy);
+        into.push({ t: 'arc', cx: X, cy: Y, r: r * k, a1, a2, color: hex6(stroke), width: width * PT_PER_PX });
+      } else if (tag === 'circle') {
+        if (!stroke || stroke === 'none') continue;
+        const [X, Y] = P(a('cx'), a('cy'));
+        into.push({ t: 'circle', cx: X, cy: Y, r: +a('r') * k, color: hex6(stroke), width: width * PT_PER_PX });
+      } else if (tag === 'text') {
+        const [X, Y] = P(a('x'), a('y'));
+        const size = +a('font-size') || 14, ta = a('text-anchor') || 'start', mid = a('dominant-baseline') === 'middle';
+        const side = ta === 'start' ? 'west' : ta === 'end' ? 'east' : '';
+        const anchor = mid ? side : side ? 'base ' + side : 'base';
+        into.push({ t: 'text', x: X, y: Y, tex: a('data-tex') || htmlToTex(Phasor.esc(el.textContent)), color: hex6(a('fill')),
+          size: size >= 15 ? 'normal' : size >= 13 ? 'small' : 'footnote', anchor: anchor || undefined,
+          halo: a('paint-order') === 'stroke' ? '#ffffff' : undefined });   // labels have a halo in the SVG
+      }
+    }
+  };
+  walk(svg, 0, 0, {}, out);
+  return out;
+}
+
+function tikzCode() {
+  if (!lastDraw) return '';
+  const { R, lay, res, o } = lastDraw;
+  // LaTeX pages are white: use the light palette (or black/white) and no background
+  const svgSrc = draw(state.list, R, lay, res, { ...o, theme: 'light', bg: 'none' });
+  const svg = new DOMParser().parseFromString(svgSrc, 'image/svg+xml').documentElement;
+  const tex = Phasor.toTikz(svgToScene(svg), { comment: 'Created with Zeigerwerk' });
+  update();   // draw() above replaced the geometry used for dragging; redraw the visible diagram
+  return tex;
+}
+$('saveTex').addEventListener('click', () => {
+  const tex = tikzCode();
+  if (tex) download(new Blob([tex], { type: 'application/x-tex' }), 'zeigerdiagramm.tex');
+});
+$('saveTimePng').addEventListener('click', () => savePng('#timeHost', 'zeitverlauf.png'));
+$('saveTimeSvg').addEventListener('click', () =>
+  download(new Blob([svgText('#timeHost')], { type: 'image/svg+xml' }), 'zeitverlauf.svg'));
+
+// ---------- wiring ----------
+
+document.querySelectorAll('button.add').forEach(btn => btn.addEventListener('click', () => {
+  const kind = btn.dataset.kind;
+  const used = new Set(state.list.filter(p => p.kind === kind).map(p => p.name));
+  const name = PRESETS[kind].find(n => !used.has(n)) || `${kind}_${state.list.length + 1}`;
+  const p = mk(kind, name, '', '0', { auto: false });
+  state.list.push(p);
+  renderList(kind);
+  update();
+  const inp = document.querySelector(`.ph[data-id="${p.id}"] input[data-f]`);
+  if (inp) inp.focus();
+}));
+
+document.querySelectorAll('[data-aux]').forEach(btn => btn.addEventListener('click', () => addAux(btn.dataset.aux)));
+$('exampleSel').addEventListener('change', () => {
+  const key = $('exampleSel').value;
+  $('exampleSel').value = '';   // back to "Beispiel laden …", so the same example can be loaded again
+  if (key) loadExample(key);
+});
+
+// Tabs: show one panel, remember the choice in this browser (a convenience, so failures are ignored).
+const TAB_KEY = 'zeigerwerk:tab';
+function showTab(name) {
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== name; });
+  try { localStorage.setItem(TAB_KEY, name); } catch { /* storage blocked */ }
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+try { const t = localStorage.getItem(TAB_KEY); if (t && document.querySelector(`[data-tab="${t}"]`)) showTab(t); } catch { /* storage blocked */ }
+
+$('helpBtn').addEventListener('click', () => {
+  $('help').hidden = !$('help').hidden;
+  $('helpBtn').setAttribute('aria-expanded', String(!$('help').hidden));
+});
+
+// Dropdown menus: close after choosing an entry or when clicking somewhere else.
+document.querySelectorAll('.menu').forEach(m => m.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { m.open = false; })));
+document.addEventListener('click', e => {
+  document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; });
+});
+function loadExample(key) {
+  const ex = EXAMPLES[key];
+  state.list = ex.list();
+  state.aux = ex.aux ? ex.aux(state.list) : [];
+  state.offsets = {};
+  state.sel.clear();
+  state.circuit.on = false;   // otherwise the next circuit change would overwrite the example
+  renderCircuit();
+  $('addition').checked = ex.addition;
+  $('axes').value = ex.axes;
+  $('scaleU').value = ex.scaleU || '';
+  $('scaleI').value = ex.scaleI || '';
+  renderList('U');
+  renderList('I');
+  update();
+}
+
+document.querySelectorAll('#opts input, #opts select').forEach(el => {
+  el.addEventListener(el.type === 'text' ? 'input' : 'change', update);
+});
+for (const id of ['toggleU', 'toggleI']) {
+  $(id).addEventListener('click', () => {
+    $(id).setAttribute('aria-pressed', String($(id).getAttribute('aria-pressed') !== 'true'));
+    update();
+  });
+}
+// Fold all cards of one kind; if all are folded already, unfold them.
+document.querySelectorAll('.foldall').forEach(btn => btn.addEventListener('click', () => {
+  const ps = state.list.filter(p => p.kind === btn.dataset.kind);
+  const fold = !ps.every(p => p.collapsed);
+  for (const p of ps) p.collapsed = fold;
+  renderList(btn.dataset.kind);
+  update();
+}));
+$('selMode').addEventListener('click', () => {
+  state.selMode = !state.selMode;
+  $('selMode').setAttribute('aria-pressed', String(state.selMode));
+});
+$('clearSel').addEventListener('click', () => { state.sel.clear(); update(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.sel.size) { state.sel.clear(); update(); }
+});
+$('resetLabels').addEventListener('click', () => { state.offsets = {}; update(); });
+$('resetPositions').addEventListener('click', () => {
+  for (const p of state.list) {
+    p.pos = null;
+    if (!p.isCopy) p.start = null;   // copies keep the start point chosen in their card
+  }
+  renderList('U');
+  renderList('I');
+  update();
+});
+
+// ---------- circuit from components ----------
+// The user enters R, L, C and the source; Phasor.circuit() calculates the phasors.
+// While "on" is checked every change recalculates them. Generated phasors carry gen: true and are
+// updated in place (position, label offset and "in Summe" stay), so dragging and constructions keep working.
+const CIRCUIT_TYPES = {
+  series: { label: 'Reihenschaltung R – L – C', three: false, addition: true, axes: 'cart' },
+  parallel: { label: 'Parallelschaltung R ‖ L ‖ C', three: false, addition: true, axes: 'cart' },
+  star: { label: 'Drehstrom Stern mit N', three: true, addition: false, axes: 'star' },
+  delta: { label: 'Drehstrom Dreieck', three: true, addition: false, axes: 'star' },
+};
+// Calculated three-phase quantities that are added as "automatisch" phasors.
+const CIRCUIT_AUTO = { star: ['U_12', 'U_23', 'U_31', 'I_N'], delta: ['I_1', 'I_2', 'I_3'] };
+
+function renderCircuit() {
+  const c = state.circuit, t = CIRCUIT_TYPES[c.type], esc = Phasor.esc;
+  const strands = t.three && !c.sym ? [0, 1, 2] : [0];
+  const comp = k => ['R', 'L', 'C'].map(e => `<input type="text" inputmode="decimal" data-c="Z.${k}.${e}" value="${esc(c.Z[k][e])}">`).join('');
+  $('circuitHost').innerHTML = `<div class="circ">
+    <label><input type="checkbox" data-c="on"${c.on ? ' checked' : ''}> Zeiger aus dieser Schaltung berechnen</label>
+    <div class="row"><select data-c="type">${Object.entries(CIRCUIT_TYPES).map(([k, v]) =>
+      `<option value="${k}"${k === c.type ? ' selected' : ''}>${v.label}</option>`).join('')}</select></div>
+    <div class="row">${t.three ? 'U (Leiterspannung)' : 'U'} <input type="text" inputmode="decimal" data-c="U" value="${esc(c.U)}"> V
+      &nbsp; f <input type="text" inputmode="decimal" data-c="f" value="${esc(c.f)}"> Hz</div>
+    ${t.three ? `<label><input type="checkbox" data-c="sym"${c.sym ? ' checked' : ''}> symmetrische Last (alle Stränge gleich)</label>` : ''}
+    <div class="grid3"><span></span><span class="h">R in Ω</span><span class="h">L in mH</span><span class="h">C in µF</span>
+      ${strands.map(k => `<span class="h">${t.three ? (c.sym ? 'je Strang' : 'Strang ' + (c.type === 'delta' ? ['12', '23', '31'][k] : k + 1)) : 'Bauteile'}</span>${comp(k)}`).join('')}
+    </div>
+    <span class="computed" id="circuitOut"></span>
+    <div class="note">Leeres Feld = Bauteil nicht vorhanden. ${t.three ? 'Pro Strang sind R, L und C in Reihe geschaltet.' : ''}
+      Werte sind Effektivwerte, die Quellenspannung liegt bei 0°.</div>
+  </div>`;
+  $('circuitHost').querySelectorAll('[data-c]').forEach(el => {
+    el.addEventListener(el.type === 'text' ? 'input' : 'change', () => circuitInput(el));
+  });
+  circuitPreview();
+}
+
+function circuitInput(el) {
+  const c = state.circuit, path = el.dataset.c;
+  if (path.startsWith('Z.')) {
+    const [, k, e] = path.split('.');
+    c.Z[k][e] = el.value;
+  } else {
+    c[path] = el.type === 'checkbox' ? el.checked : el.value;
+  }
+  // Switching on starts a new diagram from the circuit (Strg+Z brings the old phasors back).
+  if (path === 'on' && c.on) {
+    state.list = state.list.filter(p => p.gen);
+    state.aux = [];
+    state.offsets = {};
+    renderAux();
+  }
+  // Unsymmetric load: start strands 2 and 3 with the values of strand 1.
+  if (path === 'sym' && !c.sym) c.Z[1] = { ...c.Z[0] }, c.Z[2] = { ...c.Z[0] };
+  // Switching on or changing the type also sets fitting display options (addition, axes).
+  const structural = path === 'type' || path === 'sym' || path === 'on';
+  if (c.on && (path === 'type' || path === 'on')) {
+    const t = CIRCUIT_TYPES[c.type];
+    $('addition').checked = t.addition;
+    $('axes').value = t.axes;
+    $('scaleU').value = '';
+    $('scaleI').value = '';
+  }
+  if (structural) renderCircuit(); else circuitPreview();
+  if (c.on) applyCircuit();
+  update();
+}
+
+function circuitSpec() {
+  const c = state.circuit, num = v => Phasor.parseNum(v);
+  const three = CIRCUIT_TYPES[c.type].three;
+  const Z = (three && !c.sym ? c.Z : [c.Z[0]]).map(z => ({ R: num(z.R), L: num(z.L), C: num(z.C) }));
+  return { type: c.type, f: num(c.f), U: num(c.U), Z };
+}
+
+// Shows the impedances (and the error, if any) under the inputs.
+function circuitPreview() {
+  const out = $('circuitOut');
+  if (!out) return null;
+  const r = Phasor.circuit(circuitSpec()), f = Phasor.fmt;
+  out.classList.toggle('err', !r.ok);
+  if (!r.ok) { out.textContent = r.msg; return r; }
+  const zs = r.Z.map(z => `${f(Phasor.mag(z))} Ω ∠ ${f(Phasor.arg(z), 2)}°`);
+  const three = CIRCUIT_TYPES[state.circuit.type].three;
+  out.textContent = three
+    ? (zs.length === 1 ? `Z je Strang = ${zs[0]}` : zs.map((z, k) => `Z${k + 1} = ${z}`).join('\n'))
+    : `Z = ${zs[0]}   (ω = ${f(r.info.omega)} 1/s)`;
+  return r;
+}
+
+function applyCircuit() {
+  const r = circuitPreview();
+  if (!r || !r.ok) return;
+  const type = state.circuit.type;
+  const wanted = r.phasors.map(g => ({ ...g, auto: false }))
+    .concat((CIRCUIT_AUTO[type] || []).map(name => ({ kind: name[0], name, auto: true })));
+  const keep = new Set();
+  for (const g of wanted) {
+    // reuse a generated phasor, or a manually entered one with the same name
+    let p = state.list.find(q => q.gen && q.kind === g.kind && q.name === g.name) ||
+      state.list.find(q => !q.isCopy && q.kind === g.kind && Phasor.canon(q.name) === Phasor.canon(g.name));
+    if (!p) {
+      p = mk(g.kind, g.name, '', '', g.auto ? { auto: true } : {});
+      state.list.push(p);
+    }
+    p.gen = true;
+    p.auto = g.auto;
+    if (!g.auto) {
+      p.format = 'polar';
+      p.mag = Phasor.numStr(Phasor.mag(g.z));
+      p.angle = Phasor.numStr(Phasor.arg(g.z));
+    }
+    keep.add(p.id);
+  }
+  // phasors from an earlier circuit type that are not needed any more
+  state.list = state.list.filter(p => !p.gen || keep.has(p.id));
+  renderList('U');
+  renderList('I');
+}
+
+// ---------- save, load, undo ----------
+// A snapshot holds everything the user set: phasors, constructions, label offsets, the circuit and all options.
+// The same JSON is used for the file, the browser storage and the undo history.
+const STORE_KEY = 'zeigerwerk:v1';   // file:// pages share one storage in Chrome, so use a specific key
+const OLD_STORE_KEY = 'zeigerdiagramm-analysator:v1';   // before the rename; read once so no saved diagram is lost
+const optionFields = () => [...document.querySelectorAll('#opts input, #opts select')].filter(el => el.id);
+
+function snapshot() {
+  const options = {};
+  for (const el of optionFields()) options[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+  options.toggleU = $('toggleU').getAttribute('aria-pressed') === 'true';
+  options.toggleI = $('toggleI').getAttribute('aria-pressed') === 'true';
+  return { app: 'zeigerdiagramm', version: 1, list: state.list, aux: state.aux, offsets: state.offsets,
+    circuit: state.circuit || null, options };
+}
+
+function restore(snap) {
+  if (!snap || snap.app !== 'zeigerdiagramm' || !Array.isArray(snap.list)) throw new Error('keine Zeigerdiagramm-Datei');
+  state.list = structuredClone(snap.list);
+  state.aux = structuredClone(snap.aux || []);
+  state.offsets = structuredClone(snap.offsets || {});
+  if (snap.circuit && 'circuit' in state) state.circuit = structuredClone(snap.circuit);
+  state.sel.clear();
+  // New phasors must not reuse an id from the loaded file.
+  const ids = [...state.list, ...state.aux].map(x => parseInt(String(x.id).slice(1), 10)).filter(Number.isFinite);
+  nextId = Math.max(nextId, ...ids.map(i => i + 1));
+  const o = snap.options || {};
+  for (const el of optionFields()) {
+    if (!(el.id in o)) continue;
+    if (el.type === 'checkbox') el.checked = Boolean(o[el.id]); else el.value = o[el.id];
+  }
+  if ('toggleU' in o) $('toggleU').setAttribute('aria-pressed', String(o.toggleU));
+  if ('toggleI' in o) $('toggleI').setAttribute('aria-pressed', String(o.toggleI));
+  renderList('U');
+  renderList('I');
+  renderAux();
+  if (typeof renderCircuit === 'function') renderCircuit();
+  update();
+}
+
+// Browser storage: localStorage also works for a page opened as a local file (file://) in Chrome, Edge and Firefox.
+// It can be blocked (private mode, strict settings), so every access is guarded.
+function store(text) {
+  try {
+    localStorage.setItem(STORE_KEY, text);
+    showStatus('Automatisch im Browser gespeichert.');
+  } catch {
+    showStatus('Browser-Speicher nicht verfügbar: bitte als Datei speichern.', true);
+  }
+}
+function showStatus(msg, err = false) {
+  $('saveStatus').textContent = msg;
+  $('saveStatus').classList.toggle('err', err);
+}
+
+// Undo history: a list of JSON snapshots. Changes are recorded 400 ms after the last update,
+// so typing "230" is one step and not three.
+const hist = { past: [], future: [], current: null, timer: 0 };
+function recordSoon() {
+  clearTimeout(hist.timer);
+  hist.timer = setTimeout(record, 400);
+}
+function record() {
+  clearTimeout(hist.timer);
+  const s = JSON.stringify(snapshot());
+  if (s === hist.current) return;
+  if (hist.current !== null) {
+    hist.past.push(hist.current);
+    if (hist.past.length > 200) hist.past.shift();
+  }
+  hist.current = s;
+  hist.future = [];
+  store(s);
+  undoButtons();
+}
+function step(from, to) {
+  record();   // keep a change that is still waiting for its timer
+  if (!from.length) return;
+  to.push(hist.current);
+  hist.current = from.pop();
+  restore(JSON.parse(hist.current));
+  clearTimeout(hist.timer);   // restore() called update(); the restored state is already current
+  store(hist.current);
+  undoButtons();
+}
+const undo = () => step(hist.past, hist.future);
+const redo = () => step(hist.future, hist.past);
+function undoButtons() {
+  $('undo').disabled = !hist.past.length;
+  $('redo').disabled = !hist.future.length;
+}
+
+$('undo').addEventListener('click', undo);
+$('redo').addEventListener('click', redo);
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  // inside a text field the browser's own undo for that field is used
+  if (e.target.matches && e.target.matches('input[type=text], textarea')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+});
+
+$('saveFile').addEventListener('click', () => {
+  record();
+  download(new Blob([JSON.stringify(snapshot(), null, 2)], { type: 'application/json' }), 'zeigerdiagramm.json');
+});
+$('openFile').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', async () => {
+  const file = $('fileInput').files[0];
+  $('fileInput').value = '';   // allows opening the same file again
+  if (!file) return;
+  try {
+    restore(JSON.parse(await file.text()));
+    record();
+    showStatus(`„${file.name}“ geöffnet.`);
+  } catch (err) {
+    showStatus(`Datei konnte nicht geöffnet werden: ${err.message}`, true);
+  }
+});
+$('newDoc').addEventListener('click', () => {
+  state.list = [];
+  state.aux = [];
+  state.offsets = {};
+  state.sel.clear();
+  renderList('U');
+  renderList('I');
+  renderAux();
+  update();
+});
+
+renderCircuit();
+
+// Start: the last state from the browser storage, otherwise the three-phase example.
+let saved = null;
+try { saved = localStorage.getItem(STORE_KEY) ?? localStorage.getItem(OLD_STORE_KEY); } catch { /* storage blocked */ }
+try {
+  if (!saved) throw new Error('nothing saved');
+  restore(JSON.parse(saved));
+} catch {
+  loadExample('three');
+}
+record();
+if (saved) showStatus('Letzten Stand aus dem Browser geladen.');
+</script>
+</body>
+</html>

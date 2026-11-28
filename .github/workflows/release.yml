@@ -1,0 +1,28 @@
+# Publishes a release with the single file zeigerwerk.html when a version tag (v1.0.0, ...) is pushed.
+# The README links to releases/latest/download/zeigerwerk.html, which always points to the newest one.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: cp index.html zeigerwerk.html
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" zeigerwerk.html
+          --title "Zeigerwerk $GITHUB_REF_NAME"
+          --notes "Datei zeigerwerk.html herunterladen und per Doppelklick im Browser öffnen. Funktioniert ohne Internet."
