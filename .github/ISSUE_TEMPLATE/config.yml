@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Sicherheitslücke melden (privat)
+    url: https://github.com/JamDevLab/zeigerwerk/security/advisories/new
+    about: Sicherheitslücken bitte nicht als öffentliches Issue melden.
   - name: Neueste Version herunterladen
     url: https://github.com/JamDevLab/zeigerwerk/releases/latest
     about: Vor dem Melden bitte prüfen, ob der Fehler in der neuesten Version noch auftritt.
