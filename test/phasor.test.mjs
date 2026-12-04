@@ -534,3 +534,8 @@ test('reorder changes the head-to-tail chain of the addition', () => {
   close(L1.start.get(list[1].id).re, 100);   // U_L starts at the tip of U_R
   close(L2.start.get(list[0].id).im, 60);    // after sorting U_R starts at the tip of U_L
 });
+
+test('VERSION matches package.json', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(P.VERSION, pkg.version);
+});

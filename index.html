@@ -337,8 +337,8 @@
       <div class="results" id="results"></div>
       <p class="disclaimer">Ohne Gewähr: Berechnung und Darstellung können Fehler enthalten.
         Für Prüfungen, Abgaben und echte Anlagen bitte selbst nachrechnen.<br>
-        Zeigerwerk © 2026 JamDevLab · freie Software unter der
-        <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> ·
+        Zeigerwerk <span id="appVersion"></span> © 2026 JamDevLab · freie Software unter der
+        <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0 oder später</a> ·
         <a href="https://github.com/JamDevLab/zeigerwerk" target="_blank" rel="noopener">Quellcode</a></p>
     </div>
 
@@ -901,10 +901,12 @@ const Phasor = (() => {
     circuit, texSym, toTikz,
   };
 })();
+Phasor.VERSION = '1.0.0'; // keep equal to package.json "version" (checked by the tests)
 if (typeof module !== 'undefined') module.exports = Phasor;
 </script>
 
 <script>
+document.getElementById('appVersion').textContent = Phasor.VERSION;
 const PX_PER_CM = 40;   // one cm in the exported SVG/PNG
 const PNG_SCALE = 3;    // PNG pixels per SVG unit: 120 px/cm, about 305 dpi
 const UNIT = { U: 'V', I: 'A' };
