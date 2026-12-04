@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Zeigerwerk icon: a voltage phasor (blue) and a lagging current phasor (red) from one origin -->
+  <rect width="64" height="64" rx="14" fill="#1b1e24"/>
+  <g fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 48 L50 20" stroke="#5a9cff"/>
+    <path d="M50 20 L39 21 M50 20 L46 30" stroke="#5a9cff"/>
+    <path d="M14 48 L46 50" stroke="#ff6b6b"/>
+    <path d="M46 50 L38 45 M46 50 L38 55" stroke="#ff6b6b"/>
+  </g>
+  <circle cx="14" cy="48" r="3.5" fill="#e6e8ec"/>
+</svg>

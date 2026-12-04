@@ -10,7 +10,7 @@ npm test             # node --test test/*.test.mjs (Node 18+, nothing to install
 npm run social       # regenerate docs/social-preview.png with headless Chrome/Edge (CHROME=<path> if not found)
 ```
 
-Run `npm test` before reporting anything as done. CI (`.github/workflows/test.yml`) runs the same.
+Run `npm test` before reporting anything as done. CI (`.github/workflows/ci.yml`) runs the same.
 
 ## Structure of index.html
 
