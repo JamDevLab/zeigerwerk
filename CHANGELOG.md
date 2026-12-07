@@ -4,6 +4,8 @@ Alle wichtigen Änderungen an Zeigerwerk stehen hier. Das Format folgt [Keep a C
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
 ### Neu
 
 - Die Versionsnummer steht unten in der App.
@@ -29,5 +31,6 @@ Erste Version.
 - Export als PNG, SVG und LaTeX (TikZ); Speichern und Öffnen als Datei, automatisches Speichern im Browser.
 - Eine einzige HTML-Datei, läuft offline ohne Installation.
 
-[Unreleased]: https://github.com/JamDevLab/zeigerwerk/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/JamDevLab/zeigerwerk/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/JamDevLab/zeigerwerk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/JamDevLab/zeigerwerk/releases/tag/v1.0.0
