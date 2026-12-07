@@ -9,6 +9,9 @@ Kurzfassung und Download: [README](../README.md).
   als `.json`-Datei.
 - **↶ / ↷** oder **Strg+Z / Strg+Y** (Strg+Umschalt+Z) machen jede Änderung rückgängig bzw. wiederholen sie.
   In einem Textfeld gilt das normale Rückgängig des Browsers für dieses Feld.
+- **Warnung bei alter Datei:** Der Browser merkt sich die höchste Version, die bei ihm schon lief. Öffnest du danach
+  eine ältere Datei (alter Tab, alter Download), erscheint oben ein gelber Hinweis mit Link zur neuesten Version.
+  Ohne Internet: Es wird nichts nachgeladen oder abgefragt.
 
 ## Zeiger
 - Beliebig viele Spannungs- (U) und Stromzeiger (I), jeder einzeln löschbar.

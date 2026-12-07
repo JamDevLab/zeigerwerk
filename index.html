@@ -44,6 +44,11 @@
   .repo { font-size: .8rem; color: var(--muted); text-decoration: none; white-space: nowrap;
     border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; }
   .repo:hover { color: var(--accent); border-color: var(--accent); }
+  .old-version { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 20px;
+    background: #fff4d6; color: #5c4400; border-bottom: 1px solid #e8c766; font-size: .9rem; }
+  .old-version[hidden] { display: none; }
+  .old-version a { color: inherit; font-weight: 600; }
+  .old-version button { margin-left: auto; }
   /* Tabs in the left column */
   .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; background: var(--soft);
     border: 1px solid var(--border); border-radius: 10px; }
@@ -189,6 +194,11 @@
   <a class="repo" href="https://github.com/JamDevLab/zeigerwerk" target="_blank" rel="noopener"
     title="Quellcode, neueste Version und Fehler melden">GitHub ↗</a>
 </header>
+<div class="old-version" id="oldVersion" role="alert" hidden>
+  <span id="oldVersionText"></span>
+  <a href="https://github.com/JamDevLab/zeigerwerk/releases/latest/download/zeigerwerk.html">Neueste Version herunterladen</a>
+  <button type="button" class="small" id="oldVersionClose" title="Ausblenden">✕</button>
+</div>
 
 <main>
   <section>
@@ -894,8 +904,21 @@ const Phasor = (() => {
     return list.map(p => (p.kind === kind ? queue.shift() : p));
   }
 
+  // Compare version strings like '1.10.0' and '1.9.3' part by part as numbers: -1, 0 or 1.
+  // Something unreadable counts as equal, so a broken value never triggers a warning.
+  function compareVersions(a, b) {
+    const parts = v => String(v).split('.').map(Number);
+    const x = parts(a), y = parts(b);
+    if (x.some(Number.isNaN) || y.some(Number.isNaN)) return 0;
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (x[i] || 0) - (y[i] || 0);
+      if (d) return d < 0 ? -1 : 1;
+    }
+    return 0;
+  }
+
   return {
-    reorder,
+    reorder, compareVersions,
     EPS, zero, fromPolar, add, sub, scale, mul, div, conj, sum, mag, arg, normAngle,
     parseNum, numStr, niceStep, fmt, fmtRect, esc, splitName, canon, pretty,
     toComplex, convertFormat, LINES, canAuto, isLine, isDeltaCurrent, isNeutralCurrent, autoByDefault, defaultInSum,
@@ -2521,6 +2544,22 @@ $('newDoc').addEventListener('click', () => {
 });
 
 renderCircuit();
+
+// Old file warning. The browser remembers the highest version that ever ran here. If an older file is opened
+// later (a stale tab, an old download), its menus differ from what the user knows, so say so.
+// Chrome and Edge share one storage for all local files, so this also works across different file names.
+const SEEN_KEY = 'zeigerwerk:seenVersion';
+try {
+  const seen = localStorage.getItem(SEEN_KEY);
+  if (seen && Phasor.compareVersions(Phasor.VERSION, seen) < 0) {
+    $('oldVersionText').textContent = `⚠ Diese Datei ist Version ${Phasor.VERSION}, in diesem Browser lief aber schon Version ${seen}. `
+      + 'Wahrscheinlich ist das eine alte Datei oder ein alter Tab.';
+    $('oldVersion').hidden = false;
+  } else {
+    localStorage.setItem(SEEN_KEY, Phasor.VERSION);
+  }
+} catch { /* storage blocked: no warning */ }
+$('oldVersionClose').addEventListener('click', () => { $('oldVersion').hidden = true; });
 
 // Start: the last state from the browser storage, otherwise the three-phase example.
 let saved = null;

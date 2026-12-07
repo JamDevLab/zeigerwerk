@@ -566,6 +566,15 @@ test('reorder changes the head-to-tail chain of the addition', () => {
   close(L2.start.get(list[0].id).im, 60);    // after sorting U_R starts at the tip of U_L
 });
 
+test('compareVersions compares numerically, not as text', () => {
+  assert.equal(P.compareVersions('1.1.0', '1.1.0'), 0);
+  assert.equal(P.compareVersions('1.0.0', '1.1.0'), -1);
+  assert.equal(P.compareVersions('1.10.0', '1.9.3'), 1);    // as text '1.10' < '1.9'
+  assert.equal(P.compareVersions('2.0', '1.99.99'), 1);
+  assert.equal(P.compareVersions('1.2', '1.2.0'), 0);       // missing parts count as 0
+  assert.equal(P.compareVersions('1.2.0', 'kaputt'), 0);    // unreadable: treat as equal, never warn
+});
+
 test('VERSION matches package.json', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(P.VERSION, pkg.version);

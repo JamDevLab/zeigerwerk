@@ -4,6 +4,10 @@ Alle wichtigen Änderungen an Zeigerwerk stehen hier. Das Format folgt [Keep a C
 
 ## [Unreleased]
 
+### Neu
+
+- Gelber Hinweis, wenn eine ältere Datei geöffnet wird als die, die in diesem Browser schon lief.
+
 ### Behoben
 
 - „Alle Zeiger im Ursprung beginnen“ wirkt jetzt auch bei eingeschalteter Zeigeraddition.
