@@ -35,7 +35,8 @@ Run `npm test` before reporting anything as done. CI (`.github/workflows/ci.yml`
 
 ## Compatibility (do not change casually)
 
-- localStorage keys: `zeigerwerk:v1` (state) and `zeigerwerk:tab`. The old key `zeigerdiagramm-analysator:v1`
+- localStorage keys: `zeigerwerk:v1` (state), `zeigerwerk:tab` and `zeigerwerk:seenVersion` (highest version that ran in
+  this browser; an older file shows a warning, see `Phasor.compareVersions`). The old key `zeigerdiagramm-analysator:v1`
   is still read once at start so diagrams saved before the rename are kept.
 - Saved files carry `app: 'zeigerdiagramm'`; changing it breaks opening existing `.json` files.
 - The release workflow publishes `zeigerwerk.html`; the README download link points to
