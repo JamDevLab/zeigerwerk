@@ -235,7 +235,7 @@
         <h2>Darstellung</h2>
         <label><input type="checkbox" id="addition" checked> Zeiger-Addition (Spitze an Fuß, mit U<sub>ges</sub> und I<sub>ges</sub>)</label>
         <label><input type="checkbox" id="showParts" checked> Einzelzeiger anzeigen</label>
-        <label title="Sonst beginnt z. B. U12 an der Spitze von U2, und die Leiterspannungen bilden ein Dreieck."><input type="checkbox" id="fromOrigin"> Alle Zeiger im Ursprung beginnen</label>
+        <label title="Sonst beginnt z. B. U12 an der Spitze von U2 (Spannungsdreieck), und mit Zeiger-Addition hängen die Zeiger Spitze an Fuß. U_ges und I_ges werden trotzdem berechnet."><input type="checkbox" id="fromOrigin"> Alle Zeiger im Ursprung beginnen</label>
         <div class="row">Oben liegen:
           <select id="top">
             <option value="U">Spannungen</option>
@@ -572,8 +572,8 @@ const Phasor = (() => {
   // Addition on: phasors marked "in Summe" are chained head to tail per kind.
   // Others: line voltages start at the tip of their reference strand, copies at their chosen start phasor,
   // everything else at the origin. Anchors use the *drawn* tip; cycles fall back to the origin.
-  // fromOrigin: no automatic anchors, so line voltages and delta line currents also start at the origin
-  // (star of phasors from the center). Positions the user set by drag and drop and the addition chain still apply.
+  // fromOrigin: no automatic anchors and no head-to-tail chain, so every phasor starts at the origin
+  // (star of phasors from the center); U_ges / I_ges are still summed. Positions set by drag and drop still apply.
   function layout(list, R, addition, fromOrigin = false) {
     const ok = p => p && R.vals.get(p.id) && R.vals.get(p.id).status === 'ok';
     const byId = new Map(list.map(p => [p.id, p]));
@@ -584,7 +584,7 @@ const Phasor = (() => {
     if (addition) {
       for (const p of list) {
         if (!p.inSum || !ok(p)) continue;
-        if (!placed(p)) start.set(p.id, chainEnd[p.kind]);
+        if (!placed(p) && !fromOrigin) start.set(p.id, chainEnd[p.kind]);
         chainEnd[p.kind] = add(chainEnd[p.kind], R.vals.get(p.id).z);
       }
     }

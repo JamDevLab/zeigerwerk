@@ -279,6 +279,17 @@ test('layout fromOrigin: line voltages and delta line currents start at the orig
   close(origin.start.get('c').re, R.vals.get('u2').z.re, 1e-9);
 });
 
+test('layout fromOrigin also wins over the addition chain, but not over a position set by the user', () => {
+  const list = [pol('a', 'U_a', '100', '0'), pol('b', 'U_b', '50', '90'), pol('c', 'U_c', '30', '180', { pos: { re: 5, im: 5 } })];
+  const R = P.resolve(list);
+  const chained = P.layout(list, R, true), origin = P.layout(list, R, true, true);
+  close(chained.start.get('b').re, 100, 1e-9);          // addition: b hangs on the tip of a
+  close(origin.start.get('b').re, 0, 1e-9); close(origin.start.get('b').im, 0, 1e-9);
+  close(origin.start.get('c').re, 5, 1e-9);             // dragged by the user: stays
+  // the sum itself does not depend on where the parts are drawn
+  close(origin.chainEnd.U.re, chained.chainEnd.U.re, 1e-9); close(origin.chainEnd.U.im, chained.chainEnd.U.im, 1e-9);
+});
+
 // ---------- sums / defaultInSum ----------
 
 test('sums counts only inSum phasors with status ok', () => {

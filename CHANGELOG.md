@@ -4,6 +4,10 @@ Alle wichtigen Änderungen an Zeigerwerk stehen hier. Das Format folgt [Keep a C
 
 ## [Unreleased]
 
+### Behoben
+
+- „Alle Zeiger im Ursprung beginnen“ wirkt jetzt auch bei eingeschalteter Zeigeraddition.
+
 ## [1.1.0] - 2026-12-07
 
 ### Neu

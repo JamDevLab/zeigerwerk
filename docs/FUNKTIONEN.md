@@ -70,8 +70,9 @@ Dreieck S_12 = U12 · I12* (sobald ein Strangstrom im Dreieck bekannt ist).
 - Wählbar, ob Spannungen oder Ströme oben liegen (Reiter „Darstellung“). Mit „Ströme“ überdecken die Stromzeiger
   die Spannungszeiger, z. B. wenn Strom und Spannung in Phase sind.
 - **Alle Zeiger im Ursprung beginnen:** Leiterspannungen und Leiterströme im Dreieck werden dann nicht an die Spitzen
-  der Strangzeiger gehängt, sondern wie ein Stern aus der Mitte gezeichnet. Selbst verschobene Zeiger und die
-  Zeigeraddition bleiben davon unberührt.
+  der Strangzeiger gehängt, sondern wie ein Stern aus der Mitte gezeichnet. Das gilt auch bei eingeschalteter
+  Zeigeraddition: U_ges und I_ges werden weiter berechnet und gezeichnet, die Einzelzeiger aber nicht aneinandergehängt.
+  Nur Zeiger, die du selbst verschoben hast, bleiben an ihrem Platz.
 - Beschriftungen und Maßstabslegende („1 cm ≙ 50 V“) sind verschiebbar.
 - Alle Spannungen oder alle Ströme mit einem Klick ein- und ausblenden.
 - Farbschemas: Klassisch Hell, Dunkles Labor, Oszilloskop Grün, Technische Blaupause.
