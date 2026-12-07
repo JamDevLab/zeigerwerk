@@ -7,10 +7,13 @@ Alle wichtigen Änderungen an Zeigerwerk stehen hier. Das Format folgt [Keep a C
 ### Neu
 
 - Die Versionsnummer steht unten in der App.
+- Schalter „Alle Zeiger im Ursprung beginnen“: Leiterspannungen (und Leiterströme im Dreieck) werden aus der Mitte
+  gezeichnet statt an den Spitzen der Strangzeiger.
 
 ### Geändert
 
 - Die Lizenzangabe in der App lautet jetzt „AGPL-3.0 oder später“, wie im Quellcode.
+- „Oben liegen: Spannungen / Ströme“ steht jetzt direkt im Reiter „Darstellung“ statt in der eingeklappten Gruppe.
 
 ## [1.0.0] - 2026-11-28
 

@@ -259,6 +259,26 @@ test('layout terminates on copies whose start phasors point at each other', () =
   }
 });
 
+test('layout fromOrigin: line voltages and delta line currents start at the origin', () => {
+  const list = [
+    pol('u1', 'U_1', '230', '0'), pol('u2', 'U_2', '230', '-120'), pol('u3', 'U_3', '230', '120'),
+    pol('u12', 'U_12', '', '', { auto: true }),
+    cur('i12', 'I_12', '10', '0'), cur('i23', 'I_23', '10', '-120'), cur('i31', 'I_31', '10', '120'),
+    cur('i1', 'I_1', '', '', { auto: true }),
+    pol('c', 'U_1', '', '', { isCopy: true, copyOf: 'u1', start: 'u2' }),
+  ];
+  const R = P.resolve(list);
+  const anchored = P.layout(list, R, false), origin = P.layout(list, R, false, true);
+  // default: U12 hangs on the tip of U2, I1 on the tip of I31
+  close(anchored.start.get('u12').re, R.vals.get('u2').z.re, 1e-9);
+  close(anchored.start.get('i1').im, R.vals.get('i31').z.im, 1e-9);
+  for (const id of ['u12', 'i1']) {
+    close(origin.start.get(id).re, 0, 1e-9); close(origin.start.get(id).im, 0, 1e-9);
+  }
+  // a start the user chose (here a copy placed on U2) is kept
+  close(origin.start.get('c').re, R.vals.get('u2').z.re, 1e-9);
+});
+
 // ---------- sums / defaultInSum ----------
 
 test('sums counts only inSum phasors with status ok', () => {

@@ -235,6 +235,13 @@
         <h2>Darstellung</h2>
         <label><input type="checkbox" id="addition" checked> Zeiger-Addition (Spitze an Fuß, mit U<sub>ges</sub> und I<sub>ges</sub>)</label>
         <label><input type="checkbox" id="showParts" checked> Einzelzeiger anzeigen</label>
+        <label title="Sonst beginnt z. B. U12 an der Spitze von U2, und die Leiterspannungen bilden ein Dreieck."><input type="checkbox" id="fromOrigin"> Alle Zeiger im Ursprung beginnen</label>
+        <div class="row">Oben liegen:
+          <select id="top">
+            <option value="U">Spannungen</option>
+            <option value="I">Ströme</option>
+          </select>
+        </div>
         <div class="row">Zeitverlauf u(t), i(t):
           <select id="timePlot">
             <option value="auto" selected>automatisch (Summen bzw. eingegebene Zeiger)</option>
@@ -270,12 +277,6 @@
 
         </details>
         <details><summary>Aussehen und Export</summary>
-        <div class="row">Oben liegen:
-          <select id="top">
-            <option value="U">Spannungen</option>
-            <option value="I">Ströme</option>
-          </select>
-        </div>
         <div class="row">Theme:
           <select id="theme">
             <option value="light">Klassisch Hell</option>
@@ -571,7 +572,9 @@ const Phasor = (() => {
   // Addition on: phasors marked "in Summe" are chained head to tail per kind.
   // Others: line voltages start at the tip of their reference strand, copies at their chosen start phasor,
   // everything else at the origin. Anchors use the *drawn* tip; cycles fall back to the origin.
-  function layout(list, R, addition) {
+  // fromOrigin: no automatic anchors, so line voltages and delta line currents also start at the origin
+  // (star of phasors from the center). Positions the user set by drag and drop and the addition chain still apply.
+  function layout(list, R, addition, fromOrigin = false) {
     const ok = p => p && R.vals.get(p.id) && R.vals.get(p.id).status === 'ok';
     const byId = new Map(list.map(p => [p.id, p]));
     const start = new Map(), chainEnd = { U: zero, I: zero };
@@ -587,7 +590,7 @@ const Phasor = (() => {
     }
     const anchorOf = p => {
       if (p.start) return byId.get(p.start) || null;
-      if (p.isCopy) return null;
+      if (p.isCopy || fromOrigin) return null;
       if (canon(p.name) in ANCHOR && canon(p.name)[0] === p.kind) return R.byName[ANCHOR[canon(p.name)]] || null;
       return null;
     };
@@ -1925,6 +1928,7 @@ function opts() {
   return {
     addition: $('addition').checked,
     showParts: $('showParts').checked,
+    fromOrigin: $('fromOrigin').checked,
     showPhi: $('showPhi').checked,
     scale: { U: $('scaleU').value, I: $('scaleI').value },
     showLegend: $('showLegend').checked,
@@ -1950,7 +1954,7 @@ function update() {
   $('showParts').disabled = !o.addition;   // without addition the individual phasors are the diagram
   const R = Phasor.resolve(state.list);
   lastR = R;
-  const lay = Phasor.layout(state.list, R, o.addition);
+  const lay = Phasor.layout(state.list, R, o.addition, o.fromOrigin);
   const n = Phasor.sums(state.list, R);
   const res = Phasor.analyzeZ(n.U, n.I);
   res.pw = Phasor.strandPowers(R);

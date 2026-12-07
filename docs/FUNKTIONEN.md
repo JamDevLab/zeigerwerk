@@ -67,7 +67,11 @@ Dreieck S_12 = U12 · I12* (sobald ein Strangstrom im Dreieck bekannt ist).
 - **Mehrfachauswahl:** Shift-/Strg-Klick auf Zeiger oder „Mehrfachauswahl“ einschalten und antippen (Tablet).
   Zieht man einen markierten Zeiger, bewegt sich die ganze Gruppe mit und behält ihre Form.
   Esc, „Auswahl aufheben“ oder ein Tipp ins Leere heben die Auswahl auf. Die Markierung wird nicht exportiert.
-- Wählbar, ob Spannungen oder Ströme oben liegen.
+- Wählbar, ob Spannungen oder Ströme oben liegen (Reiter „Darstellung“). Mit „Ströme“ überdecken die Stromzeiger
+  die Spannungszeiger, z. B. wenn Strom und Spannung in Phase sind.
+- **Alle Zeiger im Ursprung beginnen:** Leiterspannungen und Leiterströme im Dreieck werden dann nicht an die Spitzen
+  der Strangzeiger gehängt, sondern wie ein Stern aus der Mitte gezeichnet. Selbst verschobene Zeiger und die
+  Zeigeraddition bleiben davon unberührt.
 - Beschriftungen und Maßstabslegende („1 cm ≙ 50 V“) sind verschiebbar.
 - Alle Spannungen oder alle Ströme mit einem Klick ein- und ausblenden.
 - Farbschemas: Klassisch Hell, Dunkles Labor, Oszilloskop Grün, Technische Blaupause.
