@@ -7,7 +7,7 @@
 ### Zeigerdiagramme für Wechsel- und Drehstrom
 
 [![Release](https://img.shields.io/github/v/release/JamDevLab/zeigerwerk)](https://github.com/JamDevLab/zeigerwerk/releases/latest)
-[![Lizenz: AGPL-3.0-or-later](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![Lizenz: Apache-2.0](https://img.shields.io/badge/Lizenz-Apache--2.0-blue)](LICENSE)
 [![CI](https://github.com/JamDevLab/zeigerwerk/actions/workflows/ci.yml/badge.svg)](https://github.com/JamDevLab/zeigerwerk/actions/workflows/ci.yml)
 
 </div>
@@ -89,7 +89,7 @@ Die Rechenlogik ist durch automatische Tests abgedeckt (`npm test`), aber nicht 
 
 ## Lizenz
 
-Zeigerwerk steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE) (AGPL-3.0-or-later). Copyright (C) 2026 JamDevLab.
+Zeigerwerk steht unter der [Apache License 2.0](LICENSE) (Apache-2.0). Copyright (C) 2026 JamDevLab.
 
 ### Haftungsausschluss
 

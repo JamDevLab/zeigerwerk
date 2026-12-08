@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const NAME = 'Zeigerwerk';
 const TAG = 'Zeigerdiagramme für<br>Wechsel- und Drehstrom';
 const SUB = 'Aus R, L, C berechnen · ΔU / δU · PNG, SVG, LaTeX';
-const FOOT = '<b>Open Source</b> · AGPL-3.0 · eine HTML-Datei · offline';
+const FOOT = '<b>Open Source</b> · Apache-2.0 · eine HTML-Datei · offline';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'docs', 'social-preview.png');
