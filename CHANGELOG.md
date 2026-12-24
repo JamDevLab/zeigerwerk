@@ -8,6 +8,14 @@ Alle wichtigen Änderungen an Zeigerwerk stehen hier. Das Format folgt [Keep a C
 
 - Die Lizenz ist jetzt Apache-2.0 (vorher AGPL-3.0-or-later). Die Beitragsvereinbarung (CLA) entfällt. Frühere Releases bleiben unter ihrer Lizenz.
 
+### Behoben
+
+- Kleine Werte unter 1 behalten vier gültige Stellen. Bisher wurden aus 0,12 mA beim Umrechnen 0,1 mA.
+- „Neu“ schaltet die Berechnung aus der Schaltung ab. Bisher kamen die alten Zeiger bei der nächsten Änderung der Schaltung zurück.
+- Eine beschädigte Datei verändert das offene Diagramm nicht mehr, und präparierte Dateien können keinen Code mehr ausführen.
+- Ist ein Diagramm zu groß für den PNG-Export, erscheint eine Meldung.
+- Änderungen kurz vor dem Schließen der Seite werden gespeichert.
+
 ## [1.2.0] - 2026-12-07
 
 ### Neu
