@@ -579,3 +579,19 @@ test('VERSION matches package.json', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(P.VERSION, pkg.version);
 });
+
+test('numStr keeps small values and drops rounding noise', () => {
+  assert.equal(P.numStr(0.00012), '0,00012');
+  assert.equal(P.numStr(1 / 3), '0,3333');
+  assert.equal(P.numStr(230.00004), '230');
+  assert.equal(P.numStr(-1.4e-14), '0');
+});
+
+test('checkSnapshot refuses ids and kinds that would end up in HTML', () => {
+  const snap = (id, kind = 'U') => ({ app: 'zeigerdiagramm', list: [{ id, kind }], aux: [{ id: 'a2' }] });
+  P.checkSnapshot(snap('p1'));
+  assert.throws(() => P.checkSnapshot(snap('p1"><img src=x onerror=alert(1)>')));
+  assert.throws(() => P.checkSnapshot(snap('p1', '"><b>')));
+  assert.throws(() => P.checkSnapshot({ ...snap('p1'), aux: [{ id: '"' }] }));
+  assert.throws(() => P.checkSnapshot(null));
+});
