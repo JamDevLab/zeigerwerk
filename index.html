@@ -405,7 +405,8 @@ const Phasor = (() => {
 
   // Number as an input string with decimal comma, max. 4 decimals.
   function numStr(x) {
-    let r = Math.round(x * 1e4) / 1e4;
+    // Below 1 keep four significant digits, or a current of 0.12 mA would become 0.1 mA. Smaller than 1e-6 is rounding noise.
+    let r = Math.abs(x) >= 1 ? Math.round(x * 1e4) / 1e4 : Math.abs(x) < 1e-6 ? 0 : Number(x.toPrecision(4));
     if (Object.is(r, -0)) r = 0;
     return String(r).replace('.', ',');
   }
@@ -431,6 +432,14 @@ const Phasor = (() => {
   function fmtRect(z, digits = 3) {
     const im = Math.round(z.im * Math.pow(10, digits)) / Math.pow(10, digits);
     return `${fmt(z.re, digits)} ${im < 0 ? '−' : '+'} j${fmt(Math.abs(z.im), digits)}`;
+  }
+
+  // Ids and kinds of a loaded file go into HTML attributes unescaped, so a file with anything unusual there is refused.
+  function checkSnapshot(snap) {
+    const ok = snap && snap.app === 'zeigerdiagramm' && Array.isArray(snap.list) && Array.isArray(snap.aux || []) &&
+      [...snap.list, ...(snap.aux || [])].every(x => x && /^[a-z]\d+$/.test(x.id)) &&
+      snap.list.every(p => p.kind === 'U' || p.kind === 'I');
+    if (!ok) throw new Error('keine gültige Zeigerdiagramm-Datei');
   }
 
   function esc(s) {
@@ -916,14 +925,14 @@ const Phasor = (() => {
   return {
     reorder, compareVersions,
     EPS, zero, fromPolar, add, sub, scale, mul, div, conj, sum, mag, arg, normAngle,
-    parseNum, numStr, niceStep, fmt, fmtRect, esc, splitName, canon, pretty,
+    parseNum, numStr, niceStep, fmt, fmtRect, esc, checkSnapshot, splitName, canon, pretty,
     toComplex, convertFormat, LINES, canAuto, isLine, isDeltaCurrent, isNeutralCurrent, autoByDefault, defaultInSum,
     resolve, layout, sums, strandPowers, angleBetween, decompose,
     analyzeZ, analyze, crc32, pngWithPhys,
     circuit, texSym, toTikz,
   };
 })();
-Phasor.VERSION = '1.2.0'; // keep equal to package.json "version" (checked by the tests)
+Phasor.VERSION = '1.2.1'; // keep equal to package.json "version" (checked by the tests)
 if (typeof module !== 'undefined') module.exports = Phasor;
 </script>
 
@@ -2096,6 +2105,7 @@ function savePng(host, name) {
     canvas.height = Math.round(h * PNG_SCALE);
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
     canvas.toBlob(async b => {
+      if (!b) { showStatus('PNG konnte nicht erstellt werden: Das Bild ist zu groß für den Browser.', true); return; }
       const png = new Uint8Array(await b.arrayBuffer());
       const pxPerMeter = Math.round(PX_PER_CM * PNG_SCALE * 100);
       download(new Blob([Phasor.pngWithPhys(png, pxPerMeter)], { type: 'image/png' }), name);
@@ -2425,7 +2435,7 @@ function snapshot() {
 }
 
 function restore(snap) {
-  if (!snap || snap.app !== 'zeigerdiagramm' || !Array.isArray(snap.list)) throw new Error('keine Zeigerdiagramm-Datei');
+  Phasor.checkSnapshot(snap);
   state.list = structuredClone(snap.list);
   state.aux = structuredClone(snap.aux || []);
   state.offsets = structuredClone(snap.offsets || {});
@@ -2520,11 +2530,13 @@ $('fileInput').addEventListener('change', async () => {
   const file = $('fileInput').files[0];
   $('fileInput').value = '';   // allows opening the same file again
   if (!file) return;
+  record();
   try {
     restore(JSON.parse(await file.text()));
     record();
     showStatus(`„${file.name}“ geöffnet.`);
   } catch (err) {
+    restore(JSON.parse(hist.current));   // a damaged file may have been loaded halfway
     showStatus(`Datei konnte nicht geöffnet werden: ${err.message}`, true);
   }
 });
@@ -2533,11 +2545,14 @@ $('newDoc').addEventListener('click', () => {
   state.aux = [];
   state.offsets = {};
   state.sel.clear();
+  state.circuit.on = false;   // otherwise the next circuit change would bring the old phasors back
+  renderCircuit();
   renderList('U');
   renderList('I');
   renderAux();
   update();
 });
+window.addEventListener('pagehide', record);   // a change younger than 400 ms
 
 renderCircuit();
 

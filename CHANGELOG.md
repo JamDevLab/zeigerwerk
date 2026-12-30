@@ -4,9 +4,19 @@ Alle wichtigen Änderungen an Zeigerwerk stehen hier. Das Format folgt [Keep a C
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-30
+
 ### Geändert
 
 - Die Lizenz ist jetzt Apache-2.0 (vorher AGPL-3.0-or-later). Die Beitragsvereinbarung (CLA) entfällt. Frühere Releases bleiben unter ihrer Lizenz.
+
+### Behoben
+
+- Kleine Werte unter 1 behalten vier gültige Stellen. Bisher wurden aus 0,12 mA beim Umrechnen 0,1 mA.
+- „Neu“ schaltet die Berechnung aus der Schaltung ab. Bisher kamen die alten Zeiger bei der nächsten Änderung der Schaltung zurück.
+- Eine beschädigte Datei verändert das offene Diagramm nicht mehr, und präparierte Dateien können keinen Code mehr ausführen.
+- Ist ein Diagramm zu groß für den PNG-Export, erscheint eine Meldung.
+- Änderungen kurz vor dem Schließen der Seite werden gespeichert.
 
 ## [1.2.0] - 2026-12-07
 
@@ -45,7 +55,8 @@ Erste Version.
 - Export als PNG, SVG und LaTeX (TikZ); Speichern und Öffnen als Datei, automatisches Speichern im Browser.
 - Eine einzige HTML-Datei, läuft offline ohne Installation.
 
-[Unreleased]: https://github.com/JamDevLab/zeigerwerk/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/JamDevLab/zeigerwerk/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/JamDevLab/zeigerwerk/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/JamDevLab/zeigerwerk/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/JamDevLab/zeigerwerk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/JamDevLab/zeigerwerk/releases/tag/v1.0.0

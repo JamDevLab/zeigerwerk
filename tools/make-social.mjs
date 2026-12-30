@@ -39,7 +39,7 @@ const page = (diagram, time) => `<!doctype html><html><head><meta charset="utf-8
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1280px;height:640px;overflow:hidden}
 body{font-family:"Noto Sans","DejaVu Sans",sans-serif;color:#e6e8ec;position:relative;
-  background:radial-gradient(900px 640px at 82% 45%,#1f2a3d 0%,#12151b 72%)}
+  background:#12151b}
 .left{position:absolute;left:64px;top:44px;width:600px}
 h1{font-size:80px;font-weight:800;letter-spacing:-2px;line-height:1}
 .tag{font-size:30px;font-weight:600;color:#5a9cff;margin-top:12px;line-height:1.25}
